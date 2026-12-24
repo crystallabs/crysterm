@@ -515,9 +515,9 @@ module Crysterm
       # Adapts pasted text to what this widget can hold before it is
       # inserted: normalizes the line endings to `\n` as a document does
       # (`TextDocument.normalize_line_breaks`; terminals routinely translate
-      # LF to CRLF or CR on paste) and drops stray C0 controls. Multiline
-      # editors otherwise take the text as-is;
-      # single-line widgets override (`Widget::LineEdit` flattens newlines).
+      # LF to CRLF or CR on paste) and drops stray C0 controls. The text is
+      # otherwise taken as it is, but for what every insert goes through
+      # (`#insertable_text`: a single-line field flattens the lines).
       private def sanitize_paste(text : String) : String
         text = TextDocument.normalize_line_breaks(text)
         text = text.gsub(PASTE_CONTROL_CHARS, "") if text.matches?(PASTE_CONTROL_CHARS)

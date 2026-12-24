@@ -138,15 +138,13 @@ module Crysterm
         true
       end
 
-      # Single-line: a pasted trailing line ending is dropped and interior
-      # line breaks (LF, CRLF, or bare CR — terminals translate LF to any of
-      # these on paste) collapse to single spaces (the Qt `QLineEdit`
-      # convention), so a pasted shell command never puts a literal newline
-      # or `\r` in the buffer.
-      private def sanitize_paste(text : String) : String
-        return text unless text.includes?('\n') || text.includes?('\r')
-        text = text.chomp.gsub(/\r\n?|\n/, ' ')
-        text.matches?(PASTE_CONTROL_CHARS) ? text.gsub(PASTE_CONTROL_CHARS, "") : text
+      # Single-line: a trailing line ending of an inserted text (a paste, a
+      # yank, `#insert_text`) is dropped and its interior line breaks collapse
+      # to single spaces (the Qt `QLineEdit` convention), so a pasted shell
+      # command never puts a literal newline or `\r` in the buffer.
+      private def insertable_text(text : String) : String
+        text = super
+        text.includes?('\n') ? text.chomp.tr("\n", " ") : text
       end
 
       # Expanded-codepoint index of the first content column currently shown —

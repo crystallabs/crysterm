@@ -339,10 +339,20 @@ module Crysterm
         end
       end
 
-      # Inserts *text* at the cursor, replacing any selection, honoring
-      # `max_length` by truncating to the remaining room. The `break` targets the
-      # `edit_replacing_selection` block, so a full field inserts nothing.
+      # *text* as this buffer holds it once inserted: its line endings as `'\n'`,
+      # as a document's insertion makes them — the caret advances by the text's
+      # size, so it must be measured on what goes in. A single-line field
+      # flattens the lines (`Widget::LineEdit`).
+      private def insertable_text(text : String) : String
+        TextDocument.normalize_line_breaks(text)
+      end
+
+      # Inserts *text* (`#insertable_text`) at the cursor, replacing any
+      # selection, honoring `max_length` by truncating to the remaining room.
+      # The `break` targets the `edit_replacing_selection` block, so a full
+      # field inserts nothing.
       private def insert_capped(text : String) : Nil
+        text = insertable_text(text)
         edit_replacing_selection do
           if ml = @max_length
             room = ml - buf_size
