@@ -502,6 +502,20 @@ module Crysterm
       # sequence carrying one is not one we implement — ignore it rather than
       # execute the wrong command on its parameters.
       return if @csi_intermediate
+      # So does a prefix byte (`<`, `=`, `>`, `?`), many of whose forms share
+      # their final with a plain command: `CSI ? Pi;Pa;Pv S` (XTSMGRAPHICS, a sixel
+      # probe) is not SU, `CSI > 4;2 m` (modifyOtherKeys) not SGR,
+      # `CSI ? Pm r` (XTRESTORE) not DECSTBM, `CSI > Pn u` (the Kitty keyboard
+      # protocol) not SCORC, `CSI > Pp;Pv f` (XTFMTKEYS) not HVP. Only the
+      # prefixed forms implemented here go on: the DEC private modes and DSR,
+      # the selective erases (nothing is ever protected from them), and the
+      # secondary DA.
+      case @csi_prefix
+      when nil
+      when '?' then return unless c.in?('J', 'K', 'h', 'l', 'n')
+      when '>' then return unless c == 'c'
+      else          return
+      end
       case c
       when 'A' then cursor_up(param(0, 1)); @wrap_pending = false
       # CUD ('B') and its ECMA-48 twin VPR ('e', Vertical-Position-Relative) both
@@ -526,83 +540,47 @@ module Crysterm
       when 'P' then delete_chars(param(0, 1))
       when '@' then insert_chars(param(0, 1))
       when 'X' then erase_chars(param(0, 1))
-        # SU/SD are only the *plain* `CSI Ps S` / `CSI Ps T`. A prefixed form is a
-        # different command that must NOT scroll: `CSI ? Pi;Pa;Pv S` is XTSMGRAPHICS
-        # (a common sixel-capability probe at startup) and `CSI > Pm T` resets xterm
-        # title modes. Without the gate, `param(0, 1)` read the probe's first field
-        # and scrolled the live screen (e.g. `\e[?2;1;0S` → `scroll_up` twice).
-        # Same `@csi_prefix.nil?` gate as SGR/DECSTBM/SCOSC/DA.
-      when 'S' then scroll_region_times(param(0, 1)) { scroll_up } if @csi_prefix.nil?   # SU
-      when 'T' then scroll_region_times(param(0, 1)) { scroll_down } if @csi_prefix.nil? # SD
-      when 'b' then repeat_last(param(0, 1))                                             # REP
-      when 'I' then forward_tab(param(0, 1)); @wrap_pending = false                      # CHT
-      when 'Z' then back_tab(param(0, 1))                                                # CBT
-      when 'g' then tab_clear(param0(0))                                                 # TBC
-      when 'm'
-        # Only a *plain* CSI (no prefix) is SGR. A prefixed form like
-        # `CSI > 4 ; 2 m` is xterm's modifyOtherKeys (emitted by vim/neovim/tmux
-        # at startup), NOT a colour/style change — `apply_sgr` would misread its
-        # `4` as SGR underline.
-        apply_sgr if @csi_prefix.nil?
+      when 'S' then scroll_region_times(param(0, 1)) { scroll_up }   # SU
+      when 'T' then scroll_region_times(param(0, 1)) { scroll_down } # SD
+      when 'b' then repeat_last(param(0, 1))                         # REP
+      when 'I' then forward_tab(param(0, 1)); @wrap_pending = false  # CHT
+      when 'Z' then back_tab(param(0, 1))                            # CBT
+      when 'g' then tab_clear(param0(0))                             # TBC
+      when 'm' then apply_sgr
       when 'r'
-        # Only a *plain* `CSI Pt ; Pb r` is DECSTBM (set scroll region). The
-        # private form `CSI ? Pm r` is XTRESTORE (restore DEC private modes,
-        # counterpart to the `CSI ? Pm s` XTSAVE the 's' handler ignores). Saved
-        # modes aren't tracked, so the restore is a no-op, but it must NOT be
-        # mistaken for DECSTBM (which would misread e.g. `CSI ? 7 r`'s `7` as a
-        # top margin) — gate on the plain-CSI `@csi_prefix.nil?`.
+        # DECSTBM: set the scroll region.
         top = param(0, 1) - 1
         # xterm *clamps* an over-large bottom margin to the last row instead of
         # rejecting the request. Rejecting it left a stale region in place — e.g.
         # a child emitting `CSI 1;<oldrows> r` before processing SIGWINCH had its
         # DECSTBM dropped.
         bot = Math.min(param(1, @rows) - 1, @rows - 1)
-        if @csi_prefix.nil? && top < bot
+        if top < bot
           @scroll_top = Math.max(0, top)
           @scroll_bottom = bot
           @x = 0
           @y = @origin_mode ? @scroll_top : 0 # DECSTBM homes the cursor
           @wrap_pending = false
         end
-        # SM/RM are only the *plain* `CSI Pm h/l` (ANSI modes) or the DEC private
-        # `CSI ? Pm h/l`. Any other prefix is a different command — notably
-        # ANSI.SYS's `CSI = Ps h` (window mode, common in .ans art files) — and
-        # must NOT be dispatched as plain SM: its parameter would be misread as
-        # an ANSI mode (`CSI = 4 h` → IRM insert mode, garbling all later output).
-        # Same prefix gate as SGR/DECSTBM/SCOSC/DA.
-      when 'h' then set_mode true if @csi_prefix.nil? || @csi_private
-      when 'l' then set_mode false if @csi_prefix.nil? || @csi_private
-      when 's', 'u'
-        # SCOSC/SCORC (save/restore cursor) are only the *plain* `CSI s` / `CSI u`.
-        # A prefixed form must NOT move the cursor: the Kitty keyboard protocol —
-        # negotiated by neovim, fish, kakoune, … at startup — pushes/pops/queries
-        # its flags with `CSI > Pn u`, `CSI < Pn u`, `CSI = Pn ; Pn u` and
-        # `CSI ? u`. Gating only on `@csi_private` (the `?` prefix) let `>`/`<`/`=`
-        # fall through to `restore_cursor`, yanking the cursor to the last saved
-        # position on a Kitty-keyboard toggle. Same `@csi_prefix.nil?` gate as SGR.
-        if @csi_prefix.nil?
-          c == 's' ? save_cursor : restore_cursor
-        end
+      when 'h' then set_mode true
+      when 'l' then set_mode false
+      when 's' then save_cursor    # SCOSC
+      when 'u' then restore_cursor # SCORC
       when 'n' then device_status(param0(0))
       when 'c'
         if param0(0) == 0
-          case @csi_prefix
-          when nil then respond("\e[?6c")     # primary DA  (CSI c)   — VT102
-          when '>' then respond("\e[>0;0;0c") # secondary DA (CSI > c) — VT100, ver 0
-          # tertiary (`=`) / unknown prefix: not answered
-          end
+          # Secondary DA (`CSI > c`): VT100, version 0; primary: VT102.
+          respond(@csi_prefix ? "\e[>0;0;0c" : "\e[?6c")
         end
       when 'x'
-        # DECREQTPARM (`CSI Ps x`, plain only): report terminal parameters. Only
+        # DECREQTPARM (`CSI Ps x`): report terminal parameters. Only
         # Ps 0 ("please report, unsolicited allowed") and Ps 1 ("report,
         # solicited only") get a DECREPTPARM reply; the report's `sol` field is
         # Ps+2 (2 or 3). Remaining fields mirror xterm's fixed reply: no parity,
         # 8 bits, 38.4k xspeed/rspeed, clock-multiplier 1, no STP flags. Without
         # this, vttest's "Request Terminal Parameters" reports "Bad format".
-        if @csi_prefix.nil?
-          req = param0(0)
-          respond("\e[#{req + 2};1;1;128;128;1;0x") if req == 0 || req == 1
-        end
+        req = param0(0)
+        respond("\e[#{req + 2};1;1;128;128;1;0x") if req == 0 || req == 1
       else
         # Unimplemented final byte — ignored.
       end

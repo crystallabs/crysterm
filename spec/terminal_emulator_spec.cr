@@ -149,6 +149,24 @@ describe Crysterm::TerminalEmulator do
       (Crysterm::Attr.flags(ycell.attr) & Crysterm::Attr::UNDERLINE).should_not eq 0
     end
 
+    it "ignores a prefixed form of a command that takes no prefix" do
+      em = emu(10, 4)
+      output = IO::Memory.new
+      em.output = output
+      em.feed "abc\e[2;2H"
+      # XTFMTKEYS (`CSI > Pp;Pv f`) and the prefixed forms of other finals.
+      em.feed "\e[>4;1f\e[>1A\e[=5G\e[<3d\e[?1P\e[>5n\e[>1M\e[>2J"
+      {em.x, em.y}.should eq({1, 1})
+      emu_row(em, 0).should eq "abc"
+      output.to_s.should eq ""
+      # XTQFMTKEYS (`CSI ? Pp g`) is not TBC: the stop at column 8 stays.
+      em.feed "\e[1;9H\e[?0g\r\t"
+      em.x.should eq 8
+      # The selective erases are honoured as plain ones.
+      em.feed "\e[H\e[?2K"
+      emu_row(em, 0).should eq ""
+    end
+
     it "does not treat a prefixed CSI u (Kitty keyboard protocol) as a cursor restore" do
       # `CSI > Pn u` / `CSI < Pn u` / `CSI = … u` push/pop/set Kitty keyboard
       # protocol flags — NOT SCORC. Treating a prefixed `u` as restore-cursor
