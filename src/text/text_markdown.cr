@@ -1996,7 +1996,7 @@ module Crysterm
           # it would leave the list.
           io << " " * continuation_col(bf) if bf.indent > 0
           io << "#" * lvl << ' '
-          write_inline(io, b.fragments)
+          write_heading_text(io, b)
         elsif rule?(b.text)
           io << "---"
         else
@@ -2083,12 +2083,28 @@ module Crysterm
         bf = b.block_format
         col = write_list_marker(io, lf, bf, inline: !b.text.empty?)
         lvl = bf.heading_level
-        io << "#" * lvl << ' ' if lvl > 0 && !bf.task?
-        write_inline(io, b.fragments, lead: true)
+        if lvl > 0 && !bf.task?
+          io << "#" * lvl << ' '
+          write_heading_text(io, b)
+        else
+          write_inline(io, b.fragments, lead: true)
+        end
         if lvl > 0 && bf.task? && !b.text.blank?
           io << '\n' << "> " * bf.quote_level << " " * col << (lvl == 1 ? "===" : "---")
         end
       end
+
+      # An ATX heading's text after its opening `#`s. A run of `#`s it ends in,
+      # after a space or alone, is escaped, or it would be read as the
+      # heading's closing sequence.
+      private def write_heading_text(io : IO, b : TextBlock) : Nil
+        text = String.build { |s| write_inline(s, b.fragments) }
+        text = text.sub(CLOSING_HASHES, &.sub('#', "\\#")) if text.includes?('#')
+        io << text
+      end
+
+      # What CommonMark takes for an ATX heading's closing sequence.
+      CLOSING_HASHES = /(?:\A|[ \t])#+[ \t]*\z/
 
       # `![alt](src "title")`: the alt text escaped as inline text is, the
       # destination in angle brackets when it holds a space or a parenthesis
