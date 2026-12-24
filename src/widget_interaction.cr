@@ -422,8 +422,10 @@ module Crysterm
       install_once _tool_tip_wired do
         on(Crysterm::Event::MouseEnter) { |e| show_tool_tip e.x, e.y }
         on(Crysterm::Event::MouseLeave) { hide_tool_tip }
-        # A hidden widget must not leave its tooltip lingering.
+        # A hidden widget must not leave its tooltip lingering, nor one taken
+        # out of the tree: neither gets a `MouseLeave`.
         on(Crysterm::Event::Hide) { hide_tool_tip }
+        on(Crysterm::Event::Detached) { hide_tool_tip }
       end
     end
 
