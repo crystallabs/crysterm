@@ -40,7 +40,8 @@ require "../crysterm"
           layout_path = args.first?
         end
       end
-      parser.parse argv
+      # The toolkit has taken its own flags (`--colors-theme dark`) already.
+      parser.parse Crysterm.strip_toolkit_args(argv)
 
       unless (lp = layout_path) && File.exists?(lp)
         STDERR.puts layout_path ? "No such file: #{layout_path}" : parser
