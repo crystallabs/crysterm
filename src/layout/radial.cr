@@ -56,10 +56,13 @@ module Crysterm
           end
           bump_index el
 
-          # Per-child ring semi-axes: shrink by half the child's own size so
-          # the child, centered on its ring point, never leaves the interior.
-          w = clamped_size el.awidth, iw
-          h = clamped_size el.aheight, ih
+          # Per-child ring semi-axes: shrink by half the child's own size, its
+          # margins included (rendering shifts the box inward by the near one),
+          # so the child, centered on its ring point, never leaves the interior.
+          w = clamped_size el.awidth, margin_box(iw, el.mhorizontal)
+          h = clamped_size el.aheight, margin_box(ih, el.mvertical)
+          w = clamped_size w + el.mhorizontal, iw
+          h = clamped_size h + el.mvertical, ih
           rad = (start_angle + step * i) * Math::PI / 180.0
           x = ((iw - w) / 2.0 * (1.0 + Math.cos(rad))).round.to_i32
           y = ((ih - h) / 2.0 * (1.0 + Math.sin(rad))).round.to_i32

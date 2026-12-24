@@ -118,6 +118,21 @@ describe Crysterm::Layout::Radial do
     ]
   end
 
+  it "keeps a margined child, margins included, inside the interior" do
+    s = headless_screen(default_quit_keys: true)
+    box = Widget::Box.new parent: s, left: 0, top: 0, width: 20, height: 10,
+      layout: Layout::Radial.new
+    4.times { Widget::Box.new parent: box, width: 4, height: 2, style: Style.new(margin: 1) }
+
+    # Margin boxes of 6x4: semi-axes rx = 7, ry = 3, drawn one cell further in.
+    render_children(s, box).should eq [
+      {8, 12, 1, 3},
+      {15, 19, 4, 6},
+      {8, 12, 7, 9},
+      {1, 5, 4, 6},
+    ]
+  end
+
   it "gives a hidden child's slot back, tightening the ring" do
     s = headless_screen(default_quit_keys: true)
     box = Widget::Box.new parent: s, left: 0, top: 0, width: 25, height: 11,
