@@ -515,6 +515,8 @@ module Crysterm
         o_has_l = o.has_links?
         any_l = l_has_l || o_has_l
 
+        repair_wide_pairs line if fu
+
         # Bound the per-cell scan to the columns that actually changed, read before
         # the dirty flag is cleared below. Only on the common fast path — BCE or
         # an artificial cursor on this row force a full-width scan, and a rare
@@ -1380,6 +1382,59 @@ module Crysterm
           x += 1
         end
       end
+    end
+
+    # Blanks each half of a 2-column glyph whose other half something painted
+    # over (a box edge, a shadow glyph, a layer's fold). A terminal cannot show
+    # half a glyph: a lead left on its own would print across the cell beside
+    # it, and a continuation left on its own prints nothing, so the column would
+    # keep what it showed before.
+    #
+    # Only the row's dirty range and the cell to either side of it can hold a
+    # pair broken since the last draw.
+    private def repair_wide_pairs(line : Row) : Nil
+      return unless line.dirty
+      chars = line.chars
+      last = chars.size - 1
+      lo = line.dirty_min > 0 ? line.dirty_min - 1 : 0
+      hi = line.dirty_max < last ? line.dirty_max + 1 : last
+      return if lo > hi
+      # Enter a glyph at its lead.
+      while lo > 0 && chars.unsafe_fetch(lo) == Cell::CONTINUATION
+        lo -= 1
+      end
+      has_g = line.has_graphemes?
+      x = lo
+      while x <= hi
+        ch = chars.unsafe_fetch x
+        if ch == Cell::CONTINUATION
+          blank_wide_half line, x
+        elsif (has_g || ch.ord >= 0x1100) && wide_lead?(line, x, ch, has_g)
+          if x < last && chars.unsafe_fetch(x + 1) == Cell::CONTINUATION
+            x += 1
+          else
+            blank_wide_half line, x
+          end
+        end
+        x += 1
+      end
+    end
+
+    private def blank_wide_half(line : Row, x : Int32) : Nil
+      line.unsafe_fetch(x).char = ' '
+      line.mark_dirty x
+    end
+
+    # Whether the cell at *x*, holding *ch*, draws a 2-column glyph.
+    private def wide_lead?(line : Row, x : Int32, ch : Char, has_g : Bool) : Bool
+      if has_g && (g = line.grapheme_at? x)
+        return ::Crysterm::Unicode.width(g) == 2
+      end
+      cp = ch.ord
+      # Box drawing, blocks, geometric shapes and Braille fill most chrome and
+      # canvas rows; none is wide, so they skip the table search.
+      return false if cp < 0x1100 || 0x2500 <= cp <= 0x25FC || 0x2800 <= cp <= 0x28FF
+      ::Crysterm::Unicode.codepoint_width(ch) == 2
     end
 
     # Writes one wide (2-column) glyph directly into window cells: a lead cell
