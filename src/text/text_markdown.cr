@@ -2316,10 +2316,20 @@ module Crysterm
         end
       end
 
+      # An inline HTML tag, which imports as the text it is, so a backslash in
+      # it would stay — or a character of markup, a `<` that would open an
+      # autolink (`<std::string>`) among them.
+      INLINE_HTML_OR_MARKUP = Regex.new(
+        "(?<tag>#{Markd::Rule::HTML_TAG_STRING})|[\\\\`*_\\[\\]~&]|" \
+        "<(?=[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\\x00-\\x20]*>|[^<>@\\s]+@[^<>@\\s]+>)",
+        Regex::Options::IGNORE_CASE)
+
       private def escape_md(text : String, lead : Bool = false) : String
         # `&` is escaped so entity-shaped plain text ("&amp;", "&#65;")
         # isn't decoded — and thereby mutated — on re-import.
-        if text.matches?(/[\\`*_\[\]~&]/)
+        if text.includes?('<')
+          text = text.gsub(INLINE_HTML_OR_MARKUP) { |s, m| m["tag"]? ? s : "\\#{s}" }
+        elsif text.matches?(/[\\`*_\[\]~&]/)
           text = text.gsub(/([\\`*_\[\]~&])/) { "\\#{$1}" }
         end
         return text unless lead
