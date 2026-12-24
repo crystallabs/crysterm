@@ -454,9 +454,11 @@ module Crysterm
       # Re-slices the header and every body item to the visible column window
       # (from `@first_col`), updating content in place — no item recreation, so
       # selection/state survive. All rows are resliced since vertical scrolling
-      # does not re-slice. Called when the horizontal offset changes.
+      # does not re-slice. Called when the horizontal offset or the column widths
+      # change.
       private def reslice_rows
         return if @maxes.empty?
+        @text_maxes = @maxes
         @rows.each_with_index do |row, i|
           text = render_row row, @first_col, i
           if i == 0
@@ -541,6 +543,7 @@ module Crysterm
         header.width = row_width if @content_sized
 
         # Index 0 is a spacer that the pinned header overlays.
+        @text_maxes = @maxes
         items = [""]
         @rows.each_with_index do |row, i|
           text = render_row row, @first_col, i
@@ -631,7 +634,11 @@ module Crysterm
         # width — including the scroll-bar `reserve` added below — back into the
         # columns. See `#rows=`.
         @width = nil if @content_sized
-        compute_column_widths
+        relayout_columns do
+          header.width = row_width if @content_sized
+          @child_base_x = column_start_offsets[@first_col]? || 0
+          reslice_rows
+        end
 
         # Reserve the vertical scroll bar's column (when shown) for the pinned
         # header too, mirroring body items (synced in `Mixin::ItemView#paint`).

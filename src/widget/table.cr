@@ -215,6 +215,12 @@ module Crysterm
         # `width:` stays as given.
         @width = row_width + ihorizontal if @content_sized
 
+        render_rows
+      end
+
+      # Renders every row at the current column widths into the content.
+      private def render_rows : Nil
+        @text_maxes = @maxes
         text = String.build do |str|
           @rows.each_with_index do |row, ri|
             is_footer = ri == @rows.size - 1
@@ -243,7 +249,7 @@ module Crysterm
         # sizes columns from content rather than folding the previously pinned
         # width back into the columns. See `#rows=`.
         @width = nil if @content_sized
-        compute_column_widths
+        relayout_columns { render_rows }
         unless @maxes.empty?
           @width = row_width + ihorizontal if @content_sized
           @height = Math.max(0, 2 * @rows.size - 1) + ivertical

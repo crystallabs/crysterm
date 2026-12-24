@@ -63,10 +63,27 @@ module Crysterm
     # content (i.e. when no fixed `width` is set).
     getter column_spacing : Int32 = 2
 
-    # Setting `column_spacing` invalidates the cached column widths.
+    # Setting `column_spacing` invalidates the cached column widths and schedules
+    # the repaint that lays the columns out again.
     def column_spacing=(value : Int32)
       @column_spacing = value
       @maxes_dirty = true
+      update!
+      value
+    end
+
+    # The `@maxes` the widget's current text was padded to. Compared by identity:
+    # `#compute_column_widths` builds a new array exactly when it recomputes.
+    @text_maxes : Array(Int32)?
+
+    # Recomputes the column widths for the coming paint and, when they moved,
+    # yields to have the text padded to them. The interior of a table with an
+    # explicit width shrinks after its text was built once the CSS cascade
+    # supplies a border or padding; separators drawn at the new widths over text
+    # padded to the old ones would cut into the cells.
+    protected def relayout_columns(& : ->) : Nil
+      compute_column_widths
+      yield unless @maxes.empty? || @maxes.same?(@text_maxes)
     end
 
     # Marks the cached column widths (`@maxes`) stale so the next
