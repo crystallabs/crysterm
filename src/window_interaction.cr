@@ -95,7 +95,7 @@ module Crysterm
       # its first read (raw mode established), then enable mouse reporting.
       Fiber.yield
 
-      @screen.enable_mouse(focus: send_focus?)
+      assert_mouse_reporting
 
       # Enable, by default, the input enhancements that are safe and universally
       # expected — after raw mode, like mouse, so enable sequences aren't echoed:

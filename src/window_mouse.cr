@@ -274,6 +274,16 @@ module Crysterm
       want ? enable_mouse(@mouse_pixels) : disable_mouse
     end
 
+    # Asserts mouse reporting as input starts: on, unless `#mouse_policy`
+    # answers `false` for the focused widget.
+    private def assert_mouse_reporting : Nil
+      if (policy = @mouse_policy) && !policy.call(focused)
+        disable_mouse if mouse_enabled?
+      else
+        @screen.enable_mouse(focus: send_focus?)
+      end
+    end
+
     # Inline mode: the device reports rows in physical terminal coordinates,
     # but the surface (widgets, hit-test) lives in `[0, aheight)` at physical
     # rows `[offset, offset + aheight)`. Translate the pointer back into

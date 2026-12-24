@@ -79,4 +79,17 @@ describe "Window#mouse_policy" do
     seen.last.should be a
     s.destroy
   end
+
+  it "is asked when input starts, instead of the mouse being turned on" do
+    s, a, b = stage
+    b.focus
+    s.mouse_policy = ->(w : Widget?) { w.same?(a) }
+    s.mouse_enabled?.should be_false
+    s.start_input
+    s.mouse_enabled?.should be_false
+    a.focus
+    s.start_input
+    s.mouse_enabled?.should be_true
+    s.destroy
+  end
 end
