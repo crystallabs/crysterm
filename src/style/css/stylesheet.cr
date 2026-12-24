@@ -332,7 +332,10 @@ module Crysterm
           parse_scope body, parents, (media ? media.and(inner) : inner), layer_rank, ctx
         elsif Case.at_rule?(prelude, "layer")
           name = prelude[6..].strip
-          parse_scope body, parents, media, (name.empty? ? layer_rank : ctx.layer_rank(name)), ctx
+          # An anonymous layer is a layer of its own, which no other block can
+          # add to.
+          name = "@#{ctx.layers.size}" if name.empty?
+          parse_scope body, parents, media, ctx.layer_rank(name), ctx
         else
           parse_scope body, combine_selectors(parents, prelude), media, layer_rank, ctx
         end

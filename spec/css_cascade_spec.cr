@@ -1401,6 +1401,18 @@ describe "CSS cascade" do
     button.styles.normal.fg.should eq rgb("red") # nested "Form Button"
   end
 
+  it "ranks an anonymous @layer as a layer of its own" do
+    s = headless_screen(40, 20)
+    x = Widget::Label.new parent: s, width: 5, height: 1
+    s.stylesheet = "Label { color: blue; } @layer { Label { color: red; } }"
+    s.apply_stylesheet
+    x.styles.normal.fg.should eq rgb("blue")
+    s.stylesheet = "@layer { Label { color: red; } } @layer { Label { color: yellow; } } @layer { Label { font-weight: bold; } }"
+    s.apply_stylesheet
+    x.styles.normal.fg.should eq rgb("yellow")
+    x.styles.normal.bold?.should be_true
+  end
+
   it "orders rules by @layer (later layers win, unlayered wins over all)" do
     screen = headless_screen(default_quit_keys: true)
     box = Widget::Box.new
