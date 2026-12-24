@@ -274,6 +274,14 @@ module Crysterm
       want ? enable_mouse(@mouse_pixels) : disable_mouse
     end
 
+    # Takes over *other*'s mouse policy and pixel request. The device is left
+    # alone: `#start_input` asserts both on it.
+    protected def adopt_mouse_requests(other : Window) : Nil
+      @mouse_policy = other.mouse_policy
+      @mouse_pixels = other.@mouse_pixels
+      @screen._mouse_pixels_wanted = other.screen.@_mouse_pixels_wanted
+    end
+
     # Asserts mouse reporting as input starts: on, unless `#mouse_policy`
     # answers `false` for the focused widget.
     private def assert_mouse_reporting : Nil

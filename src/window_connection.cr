@@ -434,6 +434,8 @@ module Crysterm
       other.default_attr = default_attr
       other.default_char = default_char
       other.mouse_cursor_shaping = mouse_cursor_shaping
+      other.region_navigation = region_navigation?
+      other.adopt_mouse_requests self
     end
 
     # Moves every top-level widget from this screen onto *other*, destroys this
