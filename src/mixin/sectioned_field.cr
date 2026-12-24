@@ -102,7 +102,18 @@ module Crysterm
         # cancels the step (e.g. a UTC value on a +1 machine, 10:00→11:00 == the
         # same instant) the change-guarded setter sees no change and the step
         # silently no-ops.
-        SectionedField.build_time(y, mo, d, h, mi, s, location: t.location)
+        stepped = SectionedField.build_time(y, mo, d, h, mi, s, location: t.location)
+        return stepped unless field == 3
+        # An hour the clock skips that day (a daylight-saving change) is built
+        # as one next to it, which may be the hour stepped from: step past it.
+        # Bounded, so that no zone can keep it going.
+        dir = delta < 0 ? -1 : 1
+        3.times do
+          break if stepped.hour == h
+          h = Crysterm.wrap_add(h, dir, 24)
+          stepped = SectionedField.build_time(y, mo, d, h, mi, s, location: t.location)
+        end
+        stepped
       end
 
       # Selects the section under absolute *x* (no-op when off the field or
