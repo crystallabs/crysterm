@@ -310,6 +310,8 @@ module Crysterm
           end
           if @symmetric
             m = Math.max(lo.abs, hi.abs)
+            # Widened on both sides, or all-zero data would sit at the low end.
+            m = 1.0 if m == 0
             lo, hi = -m, m
           end
           hi = Scale.span_top lo, hi

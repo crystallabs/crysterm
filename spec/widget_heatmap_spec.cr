@@ -29,6 +29,15 @@ describe Crysterm::Widget::Graph::HeatMap do
     hi.should eq 40.0
   end
 
+  it "keeps zero on the midpoint of a symmetric scale over all-zero data" do
+    hm = HeatMap.new width: 20, height: 10, values: [[0.0, 0.0]],
+      symmetric: true, colormap: HeatMap::Colormap::Coolwarm
+    hm.value_range.should eq({-1.0, 1.0})
+    balanced = HeatMap.new width: 20, height: 10, values: [[-1.0, 1.0]],
+      colormap: HeatMap::Colormap::Coolwarm
+    hm.color_for(0.0).should eq balanced.color_for(0.0)
+  end
+
   it "honors explicit minimum/maximum" do
     hm = HeatMap.new width: 20, height: 10,
       values: [[10.0, 20.0]], minimum: 0.0, maximum: 100.0
