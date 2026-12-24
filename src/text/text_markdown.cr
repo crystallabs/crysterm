@@ -750,8 +750,9 @@ module Crysterm
           node.text.chomp.split('\n').each_with_index do |line, i|
             @line = first + i
             start_block
-            # Raw HTML shows as written, a `<pre>` block's spacing included.
-            append_text line, collapse: false
+            # Raw HTML shows as written: a `<pre>` block's spacing and a
+            # `~~` included.
+            push_frag line
             end_block
           end
         when .text?
@@ -1421,14 +1422,13 @@ module Crysterm
       end
 
       # Emits literal text: drops a pending task-marker prefix, collapses the
-      # whitespace (unless *collapse* is off — a raw HTML block's lines go in
-      # as written) and treats `~~` as a strike toggle (markd leaves `~`
+      # whitespace and treats `~~` as a strike toggle (markd leaves `~`
       # literal, and splits backslash-escaped `\~` into single-char text
       # nodes — those never form a `~~` here, so escapes stay literal).
       # GFM-ish flanking: an opener can't precede whitespace, a closer can't
       # follow it; a delimiter at a node edge pairs across sibling inline
       # nodes.
-      private def append_text(str : String, collapse : Bool = true) : Nil
+      private def append_text(str : String) : Nil
         if @strip_task > 0
           drop = Math.min(@strip_task, str.size)
           @strip_task -= drop
@@ -1439,7 +1439,7 @@ module Crysterm
           @strip_alert -= drop
           str = str[drop..]
         end
-        str = collapse_spaces(str) if collapse
+        str = collapse_spaces(str)
         return if str.empty?
         pos = 0
         while p = str.index("~~", pos)
@@ -1506,6 +1506,9 @@ module Crysterm
       # a nested list must reach to stay nested (CommonMark indents to the
       # parent item's content column, not a fixed 2).
       @item_cols = {} of Int32 => Int32
+      # Per block, the index of the block opening the HTML block it is a line
+      # of, or -1 for a block outside one (`#html_runs`).
+      @html = [] of Int32
 
       # True when the block boundary before `blocks[i]` needs a blank
       # separator line: margins, rules, continuation paragraphs, and the
@@ -1514,6 +1517,8 @@ module Crysterm
       # ameba:disable Metrics/CyclomaticComplexity
       private def separator_blank?(blocks : Array(TextBlock), i : Int32,
                                    pf : TextBlockFormat, cf : TextBlockFormat) : Bool
+        # The lines of an HTML block follow one another.
+        return false if html_line?(i) && @html[i] == @html[i - 1]
         # Paragraph spacing is block margins; any margin at the
         # boundary reads back as one blank line (markdown can't say
         # more). A rule block always gets one — `---` directly under
@@ -1526,17 +1531,17 @@ module Crysterm
                (pf.list_format || (pf.indent > 0 && pf.list_format.nil?))
         return true if pf.bottom_margin > 0 || cf.top_margin > 0 ||
                        cf.horizontal_rule? || cont
-        # An html block (CommonMark types 1-6) re-imports its lines RAW,
-        # and markd's type-6 "continue until a blank line" rule would
-        # swallow a following structured block — "<div>\n# h" reads the
-        # heading back as literal html text. Force a blank line unless the
-        # follower is a plain body paragraph at the *same* quote level:
-        # that run re-imports as one html_block and re-splits 1:1.
-        # A quote-level mismatch still needs the blank — write_block adds a
-        # per-level "> " prefix that plain_body? doesn't account for, so a
-        # bare newline would leak the quote marker into the html block on
-        # re-import.
-        return true if html_blockish?(blocks[i - 1]) && !html_blockish?(blocks[i]) &&
+        # An html block re-imports its lines RAW, and markd's "continue
+        # until a blank line" rule (types 6 and 7) would swallow a following
+        # structured block — "<div>\n# h" reads the heading back as literal
+        # html text. Force a blank line unless the follower is a plain body
+        # paragraph at the *same* quote level. A quote-level mismatch still
+        # needs the blank — write_block adds a per-level "> " prefix that
+        # plain_body? doesn't account for, so a bare newline would leak the
+        # quote marker into the html block on re-import. A next item at the
+        # html block's list depth or above ends the item, and the block with
+        # it.
+        return true if html_line?(i - 1) && !html_line?(i) && !ends_item?(pf, cf) &&
                        (!plain_body?(blocks[i]) || cf.quote_level != pf.quote_level)
         # A plain body paragraph directly after a list item (or a
         # list-continuation paragraph) at the same quote level would be
@@ -1577,6 +1582,7 @@ module Crysterm
 
       def export(blocks : Array(TextBlock)) : String
         opens = alert_opens(blocks)
+        @html = html_runs(blocks)
         String.build do |io|
           i = 0
           while i < blocks.size
@@ -1591,7 +1597,7 @@ module Crysterm
               end
               write_table(io, run, tf)
             else
-              write_block(io, blocks[i], opens[i])
+              write_block(io, blocks[i], opens[i], html_line?(i))
               i += 1
             end
           end
@@ -1627,7 +1633,7 @@ module Crysterm
         # one paragraph on re-import.
         io << '\\' if !blank && pf.quote_level == cf.quote_level &&
                       plain_body?(blocks[i - 1]) && plain_body?(blocks[i]) &&
-                      !html_blockish?(blocks[i - 1]) && !html_blockish?(blocks[i])
+                      !html_line?(i - 1) && !html_line?(i)
         io << '\n'
         if blank && cf.quote_level > 0 && pf.quote_level == cf.quote_level &&
            cf.indent > 0 && cf.list_format.nil? && cf.top_margin == 0 && pf.bottom_margin == 0
@@ -1755,21 +1761,100 @@ module Crysterm
         has_code || count > 1
       end
 
-      # The CommonMark HTML-block start patterns of types 1-6 — the kinds
-      # that interrupt a paragraph and re-import their lines RAW. Type 7 (a
-      # lone complete tag, which cannot interrupt a paragraph) is excluded.
-      # Sliced once here rather than allocating a fresh Array per
-      # `html_blockish?` call.
-      private HTML_BLOCK_OPEN_TYPES = Markd::Rule::HTML_BLOCK_OPEN[0, 6]
+      # Whether `blocks[i]` is a line of an HTML block (`#html_runs`), written
+      # as it is: its text re-imports RAW.
+      private def html_line?(i : Int32) : Bool
+        @html[i] >= 0
+      end
 
-      # Does *b*'s text open a CommonMark HTML block of types 1-6 — the
-      # kinds that interrupt a paragraph and re-import their lines RAW?
-      # Mirrors markd's own start conditions (type 7, a lone complete tag,
-      # cannot interrupt a paragraph and is excluded).
-      private def html_blockish?(b : TextBlock) : Bool
-        t = b.text
-        t.starts_with?('<') &&
-          HTML_BLOCK_OPEN_TYPES.any? { |re| t.matches?(re) }
+      # Per block, the index of the block that opens the HTML block the
+      # Markdown it is written as puts it in, or -1: markd's start conditions,
+      # and its end ones for the lines after (`#html_run_end`).
+      private def html_runs(blocks : Array(TextBlock)) : Array(Int32)
+        runs = Array(Int32).new(blocks.size, -1)
+        i = 0
+        while i < blocks.size
+          if kind = html_open_kind(blocks, i, runs)
+            last = html_run_end(blocks, i, kind)
+            runs.fill(i, i..last)
+            i = last
+          end
+          i += 1
+        end
+        runs
+      end
+
+      # The index in `Markd::Rule::HTML_BLOCK_OPEN` of the start condition
+      # `blocks[i]` meets, or nil for a block that opens no HTML block: one
+      # not of plain text at its start, or a lone tag (the last condition)
+      # where a paragraph is open, which that kind cannot interrupt.
+      private def html_open_kind(blocks : Array(TextBlock), i : Int32, runs : Array(Int32)) : Int32?
+        b = blocks[i]
+        bf = b.block_format
+        return if !html_text?(bf) || bf.task?
+        text = b.text
+        core = text.lstrip(' ')
+        return unless core.starts_with?('<') && text.size - core.size <= 3
+        fmt = b.fragments.first.format
+        return if fmt.code? || fmt.bold? || fmt.italic? || fmt.strike? || fmt.anchor?
+        kind = Markd::Rule::HTML_BLOCK_OPEN.index { |re| core.matches?(re) } || return
+        return kind if kind < Markd::Rule::HTML_BLOCK_OPEN.size - 1 || i == 0 || bf.list_format
+        pf = blocks[i - 1].block_format
+        paragraph = runs[i - 1] < 0 && (plain_body?(blocks[i - 1]) || pf.list_format) &&
+                    pf.bottom_margin == 0 && bf.top_margin == 0 && pf.quote_level == bf.quote_level && bf.indent == 0
+        paragraph ? nil : kind
+      end
+
+      # The index of the last line of the HTML block that `blocks[first]`
+      # opens as *kind*: of the first five kinds, the line that meets the
+      # kind's end condition, blank lines between; of the others, the line
+      # before a blank one. A block never closed takes in all that is left,
+      # which is right only where the document or its quote ends; elsewhere
+      # it stops at the first blank line.
+      private def html_run_end(blocks : Array(TextBlock), first : Int32, kind : Int32) : Int32
+        close = Markd::Rule::HTML_BLOCK_CLOSE[kind]?
+        return first if close && blocks[first].text.matches?(close)
+        before_blank = nil
+        j = first
+        while html_continues?(blocks, first, j + 1)
+          text = blocks[j + 1].text
+          if text.blank?
+            return j unless close
+            before_blank ||= j
+          end
+          j += 1
+          return j if close && text.matches?(close)
+        end
+        following = blocks[j + 1]?
+        ended = following.nil? || following.block_format.quote_level < blocks[first].block_format.quote_level
+        ended ? j : (before_blank || j)
+      end
+
+      # Whether `blocks[i]` can be the next line of the HTML block that
+      # `blocks[first]` opens: text with no margin above, in the same quote
+      # and list item.
+      private def html_continues?(blocks : Array(TextBlock), first : Int32, i : Int32) : Bool
+        cf = blocks[i]?.try(&.block_format) || return false
+        head = blocks[first].block_format
+        html_text?(cf) && cf.list_format.nil? && cf.top_margin == 0 &&
+          blocks[i - 1].block_format.bottom_margin == 0 &&
+          cf.quote_level == head.quote_level && cf.alert_kind == head.alert_kind &&
+          cf.indent == (head.list_format.try { |lf| lf.indent * 2 } || head.indent)
+      end
+
+      # Whether a block of *cf* is a list item that ends the one a block of
+      # *pf* is in.
+      private def ends_item?(pf : TextBlockFormat, cf : TextBlockFormat) : Bool
+        lf = cf.list_format || return false
+        cf.quote_level == pf.quote_level &&
+          lf.indent <= (pf.list_format.try(&.indent) || pf.indent // 2)
+      end
+
+      # Whether a block of *bf* is a paragraph of text or a list item: what
+      # an HTML block's line imports as.
+      private def html_text?(bf : TextBlockFormat) : Bool
+        bf.heading_level == 0 && !bf.horizontal_rule? && !bf.code_block? &&
+          bf.table_format.nil? && bf.image.nil?
       end
 
       # A plain paragraph body block — the kind a hard break may join to
@@ -1873,7 +1958,7 @@ module Crysterm
         end
       end
 
-      private def write_block(io : IO, b : TextBlock, open_alert : Bool = false) : Nil
+      private def write_block(io : IO, b : TextBlock, open_alert : Bool = false, html : Bool = false) : Nil
         bf = b.block_format
         if bf.quote_level > 0
           # A content-less quote block — the blank separator line between two
@@ -1896,7 +1981,9 @@ module Crysterm
           io << '\n' << "> " * bf.quote_level
         end
 
-        if bf.horizontal_rule?
+        if html
+          write_html_line(io, b)
+        elsif bf.horizontal_rule?
           write_rule(io, bf)
         elsif img = bf.image
           write_block_image(io, b, img)
@@ -1922,6 +2009,18 @@ module Crysterm
           io << " " * continuation_col(bf) if bf.indent > 0
           write_inline(io, b.fragments, lead: true)
         end
+      end
+
+      # A line of an HTML block: its text as it is, at its list item's
+      # content column when it is in one.
+      private def write_html_line(io : IO, b : TextBlock) : Nil
+        bf = b.block_format
+        if lf = bf.list_format
+          write_list_marker(io, lf, bf)
+        elsif bf.indent > 0 && !b.text.blank?
+          io << " " * continuation_col(bf)
+        end
+        io << b.text
       end
 
       # The column a list item's later block (`indent > 0`, no list of its
