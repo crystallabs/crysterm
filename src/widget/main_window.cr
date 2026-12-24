@@ -262,16 +262,16 @@ module Crysterm
       # occupant, stores and appends the new widget (stamping the strip's
       # carve hint, when given), calls *hook* with it when one is named, and
       # returns it. `nil` clears the slot, so a bar can be taken away again.
+      # Appended before it is stored: appending a widget that is already a
+      # child here detaches it first (`#remove`), which empties its slot.
       private macro def_slot_setter(name, type, region = nil, size = nil, hook = nil)
         def {{ name.id }}=(w : {{ type.id }}?) : {{ type.id }}?
           @{{ name.id }}.try &.remove_from_parent
+          append w if w
           @{{ name.id }} = w
-          if w
-            append w
-            {% if region %}
-              w.layout_hint = Layout::Dock::Hint.new({{ region }}, size: {{ size.id }})
-            {% end %}
-          end
+          {% if region %}
+            w.try &.layout_hint = Layout::Dock::Hint.new({{ region }}, size: {{ size.id }})
+          {% end %}
           {% if hook %}
             {{ hook.id }} w
           {% end %}
@@ -287,8 +287,9 @@ module Crysterm
       # returns it. Adding the same bar twice is a no-op.
       def add_tool_bar(bar : ToolBar) : ToolBar
         return bar if @tool_bars.includes? bar
-        @tool_bars << bar
+        # Appended before it is registered, as in the slot setters.
         append bar
+        @tool_bars << bar
         bar.layout_hint = Layout::Dock::Hint.new(:top, size: @tool_height)
         bar
       end
@@ -327,8 +328,9 @@ module Crysterm
       # no-op.
       def add_dock(dock : DockWidget) : DockWidget
         return dock if @docks.includes? dock
-        @docks << dock
+        # Appended before it is registered, as in the slot setters.
         append dock
+        @docks << dock
         dock
       end
 
