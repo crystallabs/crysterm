@@ -79,7 +79,8 @@ module Crysterm
 
     # Adds *button* with an optional *id* (`-1` means "no id", like Qt). A plain
     # `Widget::Button` is made `checkable` so it can participate. A button is
-    # in one group at a time: it leaves the one it was in. Returns the button.
+    # in one group at a time: it leaves the one it was in. One that is already
+    # checked becomes an exclusive group's selection. Returns the button.
     def add_button(button : Widget, id : Int32 = -1) : Widget
       return button if @buttons.includes? button
       if button.is_a?(Widget::AbstractButton)
@@ -98,6 +99,7 @@ module Crysterm
         end
       end
       @subs[button] = subs
+      suppressed { exclude_peers @buttons, button } if exclusive? && member_checked?(button)
       button
     end
 

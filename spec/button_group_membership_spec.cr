@@ -3,7 +3,8 @@ require "./spec_helper"
 include Crysterm
 
 # `ButtonGroup` membership follows Qt's `QButtonGroup`: a button is in one
-# group at a time.
+# group at a time, and an exclusive group has at most one checked member
+# whatever state its members joined in.
 describe Crysterm::ButtonGroup do
   it "takes a button out of the group it was in" do
     s = headless_screen(40, 6)
@@ -23,6 +24,32 @@ describe Crysterm::ButtonGroup do
 
     # The groups are independent: checking one's member leaves the other's.
     a.check
+    b.checked?.should be_true
+  end
+
+  it "makes a checked button joining an exclusive group its selection" do
+    s = headless_screen(40, 6)
+    a = Widget::CheckBox.new parent: s, checked: true
+    b = Widget::CheckBox.new parent: s, checked: true
+    group = ButtonGroup.new
+    clicks = 0
+    group.on(Event::ButtonClick) { clicks += 1 }
+    group.add_button a
+    a.checked?.should be_true
+    group.add_button b
+    a.checked?.should be_false
+    b.checked?.should be_true
+    clicks.should eq 0
+  end
+
+  it "leaves the checks alone when a checked button joins a non-exclusive group" do
+    s = headless_screen(40, 6)
+    a = Widget::CheckBox.new parent: s, checked: true
+    b = Widget::CheckBox.new parent: s, checked: true
+    group = ButtonGroup.new exclusive: false
+    group.add_button a
+    group.add_button b
+    a.checked?.should be_true
     b.checked?.should be_true
   end
 end
