@@ -239,4 +239,20 @@ describe Crysterm::Widget::Chat::Input do
     w.aheight.should eq 5
     w.auto_grow?.should be_false
   end
+
+  it "shows a placeholder changed while the box is empty" do
+    s = headless_screen(60, 20)
+    w = new_input s, placeholder_text: "One"
+    row_text(s, 1).should contain "One"
+    w.placeholder_text = "Two"
+    s.repaint
+    row_text(s, 1).should contain "Two"
+    w.value.should eq ""
+    type_str w, "x"
+    s.repaint
+    row_text(s, 1).should_not contain "Two"
+    press w, ::Tput::Key::Backspace
+    s.repaint
+    row_text(s, 1).should contain "Two"
+  end
 end

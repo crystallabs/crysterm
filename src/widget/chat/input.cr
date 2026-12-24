@@ -46,17 +46,10 @@ module Crysterm
         # `prefix` sub-style (falls back to the widget style).
         property prompt : String = ::Crysterm::Chat::Glyphs::PROMPT
 
-        # Greyed-out prompt shown while the buffer is empty, like
-        # `LineEdit#placeholder_text`. Purely visual: `#value` stays empty.
-        property placeholder_text : String = ""
-
         # Whether the widget resizes itself to the buffer's line count (see
         # the class docs). Defaults to true unless an explicit `height:` was
         # given at construction.
         property? auto_grow : Bool = true
-
-        # Whether the placeholder is what is currently pushed to the display.
-        @_placeholder_shown = false
 
         # `style_to_attr` memo for the per-frame prompt stamp (`style.prefix`):
         # `#paint_prompt` runs on every render with an unchanged sub-style, so
@@ -73,7 +66,7 @@ module Crysterm
           input_on_focus = true,
           **input,
         )
-          super **input, input_on_focus: input_on_focus
+          super **input, input_on_focus: input_on_focus, placeholder_text: placeholder_text
 
           # Default chrome, unless the caller styled the widget wholesale:
           # the rounded input border and the 2-column prompt gutter (left
@@ -85,7 +78,6 @@ module Crysterm
             invalidate_frame_style
           end
 
-          placeholder_text.try { |v| @placeholder_text = v }
           prompt.try { |v| @prompt = v }
           @history_keys = history_keys
           self.max_height = max_height
@@ -142,13 +134,6 @@ module Crysterm
           ret = super
           paint_prompt if ret
           ret
-        end
-
-        # Once-per-frame redisplay: after the document→display sync, swap the
-        # placeholder in/out of the display when the buffer is empty.
-        def refresh_value : Nil
-          super
-          apply_placeholder
         end
 
         # `\` + Enter: consume the backslash and insert the newline it escaped,
@@ -211,23 +196,6 @@ module Crysterm
           x = lpos.xi + ileft - gutter
           y = lpos.yi + itop
           draw_text_run y, x, @prompt, x + gutter, @prefix_attr_memo.fetch(st.prefix)
-        end
-
-        # Swaps the placeholder into the display while the buffer is empty
-        # (and back out when it no longer is). The buffer↔display dedup in
-        # `PlainTextEdit#sync_display` keys on the *buffer* text, so pushing
-        # the placeholder here does not disturb it: the first real edit
-        # re-pushes the buffer text as usual.
-        private def apply_placeholder : Nil
-          return if @placeholder_text.empty?
-          if buf_size.zero?
-            unless @_placeholder_shown
-              @_placeholder_shown = true
-              set_content @placeholder_text
-            end
-          else
-            @_placeholder_shown = false
-          end
         end
       end
     end
