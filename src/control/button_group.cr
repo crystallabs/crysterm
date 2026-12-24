@@ -78,11 +78,12 @@ module Crysterm
     end
 
     # Adds *button* with an optional *id* (`-1` means "no id", like Qt). A plain
-    # `Widget::Button` is made `checkable` so it can participate. Returns the
-    # button.
+    # `Widget::Button` is made `checkable` so it can participate. A button is
+    # in one group at a time: it leaves the one it was in. Returns the button.
     def add_button(button : Widget, id : Int32 = -1) : Widget
       return button if @buttons.includes? button
       if button.is_a?(Widget::AbstractButton)
+        button.group.try &.remove_button(button)
         button.checkable = true unless button.checkable?
         # Back-reference for Qt's `QAbstractButton#group`.
         button.group = self
@@ -104,8 +105,7 @@ module Crysterm
     def remove_button(button : Widget) : Nil
       return unless @buttons.includes? button
       @subs.delete(button).try &.off
-      # Only clear the back-reference if it still points here: a button moved
-      # to another group is `add`ed there first, and this must not orphan it.
+      # Only clear the back-reference if it still points here.
       button.group = nil if button.is_a?(Widget::AbstractButton) && (g = button.group) && g.same?(self)
       @ids.delete button
       @buttons.delete button
