@@ -445,6 +445,10 @@ module Crysterm
     # changed or dropped in between.
     @_status_tip_sent = false
 
+    # The widget that showed the tip (`#handles_status_tips?`), if any: what
+    # the retraction must still reach once this widget has left its tree.
+    @_status_tip_shown_by : Widget?
+
     # Sets the status tip. A non-nil value makes the widget mouse-hover-
     # tracked, as `#tool_tip=` does: entering it sends the text up the
     # parent chain as `Event::StatusTip` (`#send_status_tip`), and leaving
@@ -462,12 +466,15 @@ module Crysterm
         on(Crysterm::Event::MouseEnter) do
           if (text = @status_tip) && !text.empty?
             @_status_tip_sent = true
+            @_status_tip_shown_by = first_self_or_ancestor &.handles_status_tips?
             send_status_tip text
           end
         end
         on(Crysterm::Event::MouseLeave) { retract_status_tip }
-        # A widget hidden under the pointer gets no `MouseLeave`.
+        # A widget hidden, or taken out of the tree, under the pointer gets
+        # no `MouseLeave`.
         on(Crysterm::Event::Hide) { retract_status_tip }
+        on(Crysterm::Event::Detached) { retract_status_tip }
       end
     end
 
@@ -475,7 +482,11 @@ module Crysterm
     private def retract_status_tip : Nil
       return unless @_status_tip_sent
       @_status_tip_sent = false
+      shown_by = @_status_tip_shown_by
+      @_status_tip_shown_by = nil
       send_status_tip ""
+      # Out of the tree, the parent chain no longer leads there.
+      shown_by.emit Crysterm::Event::StatusTip, "" if shown_by && !shown_by.covers?(self)
     end
 
     # Sends *text* as `Event::StatusTip` the way Qt sends a

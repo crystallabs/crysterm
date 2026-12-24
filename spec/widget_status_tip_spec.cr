@@ -121,4 +121,21 @@ describe "Widget#status_tip" do
     label = Widget::Label.new parent: s, status_tip: "Saves the file"
     label.status_tip.should eq "Saves the file"
   end
+
+  it "takes the tip down when the hovered widget, or a parent of it, is removed" do
+    s = headless_screen(80, 24)
+    main, box, label = tipped_window(s)
+    move_to s, 4, 1
+    main.status_bar.message.should eq "Saves the file"
+    box.remove label
+    main.status_bar.message.should eq ""
+
+    box.append label
+    s.repaint
+    move_to s, 40, 10
+    move_to s, 4, 1
+    main.status_bar.message.should eq "Saves the file"
+    main.remove box
+    main.status_bar.message.should eq ""
+  end
 end
