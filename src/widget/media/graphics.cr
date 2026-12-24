@@ -14,8 +14,8 @@ module Crysterm
     #
     # The pixels here are owned by the terminal, not Crysterm's cell buffer, so
     # this class reuses the overlay erase/redraw lifecycle: the graphic is
-    # (re)painted *after* the window flushes each frame's cells
-    # (`Event::Rendered`), and the cells under the previous position are
+    # painted *after* the window flushes a frame's cells (`Event::Rendered`),
+    # again only when it changed or that frame wrote over it, and the cells under the previous position are
     # force-re-emitted when the widget moves or hides, so the terminal's own
     # text rendering covers the stale graphic.
     #
@@ -62,6 +62,12 @@ module Crysterm
         end
         v
       end
+
+      # Whether to send the picture after every window render, not only when it
+      # changed or the window wrote over it. For a setup where something
+      # `Window#overdrawn?` cannot see (a multiplexer, another program's output)
+      # erases pictures.
+      property? repaint_every_frame : Bool = false
 
       # Hook run after `double_buffer` actually changes, for a backend that must
       # emit terminal state the cache drop can't reach (e.g. deleting a
@@ -128,8 +134,7 @@ module Crysterm
       @payload_geom : Tuple(Int32, Int32, Int32, Int32, Int32, Int32, Int32)?
       @payload : String?
       @payload_key : Tuple(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32)?
-      # The key whose payload was last actually emitted, for backends that don't
-      # re-emit every frame.
+      # The key whose payload was last actually emitted, for the emit-skip.
       @emitted_key : Tuple(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32)?
 
       # Scratch `RenderedGeometry` reused by `#content_rect`, called every
@@ -244,7 +249,7 @@ module Crysterm
         # A backend drawing into the cells leaves the picture it painted
         # wherever the next one is transparent, smaller, or fails to load:
         # the cells under it are re-emitted first.
-        clear_overlay if repaint_every_frame?
+        clear_overlay if drawn_in_cells?
         reset_source_state file
         reset_graphic_source_state
         update!
@@ -451,8 +456,9 @@ module Crysterm
       end
 
       # (Re)paints the graphic at the widget's current position. Runs after every
-      # window render so it stays on top of the freshly-drawn cells; skips while
-      # hidden or detached. Wraps the emit in DECSC/DECRC so the terminal cursor
+      # window render, so that it lands on top of the freshly-drawn cells, and
+      # emits nothing while the terminal still shows it; skips while hidden or
+      # detached. Wraps the emit in DECSC/DECRC so the terminal cursor
       # (and thus Crysterm's positioning on the next frame) is left untouched.
       private def redraw_image
         # Must be `visible_in_tree?`, not `visible?` (this widget's own flag):
@@ -489,25 +495,13 @@ module Crysterm
         pieces = presented_pieces xi, yi, cols, rows
         reemit_newly_covered s, xi, yi, cols, rows, pieces
 
-        # Sixel/ReGIS get overdrawn by the cells Crysterm flushes each frame, so
-        # they must be re-emitted every render. A Kitty image is a separate
-        # layer the cells don't touch, so it's emitted only when it actually
-        # changes (new frame/move/resize, or what covers it), avoiding flicker
-        # and re-transmits — or when the terminal may have lost it since: cells
-        # written over its rectangle (a terminal keeping images in its cells
-        # erases them, and the full re-emission once the terminal's colors are
-        # known writes every cell, blanks included) or a screen clear (`ED 2`
-        # deletes kitty's images), which left the picture covered until it
-        # moved (`#overdrawn?`).
-        if repaint_every_frame?
-          if pieces
-            emit_pieces s, xi, yi, cols, rows, ox, oy, pieces
-            @emitted_key = @payload_key
-            @last_drawn = {xi, yi, cols, rows}
-            return
-          end
-        elsif @emitted_key == @payload_key
-          if pieces == @placed_pieces && !s.overdrawn?(xi, yi, cols, rows)
+        # The terminal keeps the picture until something is written over it, so
+        # it is emitted only when it changes (new frame/move/resize, or what
+        # covers it) or when the terminal may have lost it (`#overdrawn?`): cells
+        # written over its rectangle, the full re-emission once the terminal's
+        # colors are known, or a screen clear (`ED 2` deletes kitty's images).
+        if @emitted_key == @payload_key && !repaint_every_frame?
+          if pieces == @placed_pieces && !overdrawn?(s, xi, yi, cols, rows, pieces)
             @last_drawn = {xi, yi, cols, rows}
             return
           end
@@ -525,6 +519,14 @@ module Crysterm
             @last_drawn = {xi, yi, cols, rows}
             return
           end
+        end
+
+        if pieces && drawn_in_cells?
+          emit_pieces s, xi, yi, cols, rows, ox, oy, pieces
+          @emitted_key = @payload_key
+          @placed_pieces = pieces
+          @last_drawn = {xi, yi, cols, rows}
+          return
         end
 
         # Pre-size to the payload plus the fixed control-sequence wrapper
@@ -551,6 +553,16 @@ module Crysterm
         @emitted_key = @payload_key
         @placed_pieces = pieces
         @last_drawn = {xi, yi, cols, rows}
+      end
+
+      # Whether the terminal may have lost any of the picture since the last
+      # frame (`Window#overdrawn?`). Of a covered picture drawn into the cells
+      # only the uncovered parts (*pieces*) are on the terminal, so writes to
+      # what covers it (a menu's highlight moving) do not count.
+      private def overdrawn?(s : ::Crysterm::Window, xi : Int32, yi : Int32, cols : Int32, rows : Int32,
+                             pieces : Array(Rectangle)?) : Bool
+        return s.overdrawn?(xi, yi, cols, rows) unless pieces && drawn_in_cells?
+        pieces.any? { |r| s.overdrawn? xi + r.x, yi + r.y, r.width, r.height }
       end
 
       # The parts of the content box at (*xi*, *yi*), *cols* × *rows* cells,
@@ -610,8 +622,8 @@ module Crysterm
       end
 
       # The key (`@payload_key` and the pieces) `@piece_payloads` were built
-      # for, and the payloads, one per piece, that `#emit_pieces` re-emits
-      # every frame while it stands.
+      # for, and the payloads, one per piece, that `#emit_pieces` emits
+      # while it stands.
       @piece_key : Tuple(Tuple(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32)?, Array(Rectangle))?
       @piece_payloads : Array(String)?
 
@@ -620,7 +632,7 @@ module Crysterm
       # relative to the content box at *xi*, *yi*), each cut from the frame
       # fitted to the whole box and drawn at its own cell, so the cells
       # stacked above it are never drawn over. The parts are encoded once per
-      # frame and covering, and re-emitted each frame like a whole picture.
+      # frame and covering.
       private def emit_pieces(s : ::Crysterm::Window, xi : Int32, yi : Int32, cols : Int32, rows : Int32,
                               ox : Int32, oy : Int32, pieces : Array(Rectangle)) : Nil
         return if pieces.empty?
@@ -688,10 +700,10 @@ module Crysterm
         true
       end
 
-      # Whether the graphic must be re-emitted on every window render (true when
-      # the terminal's cells overdraw it, e.g. sixel/ReGIS). Backends on a
-      # separate layer the cells don't touch (Kitty) override this to false.
-      protected def repaint_every_frame? : Bool
+      # Whether the terminal draws the graphic into its cells, where text written
+      # over it erases it (sixel, ReGIS, iTerm2). A backend on a separate layer
+      # (Kitty) overrides this to false.
+      protected def drawn_in_cells? : Bool
         true
       end
 

@@ -219,8 +219,9 @@ describe "Media::Sixel under a popup" do
     emitted.should contain("\e[3;8H\eP0;1;0q\"1;1;30;20") # right of it
     emitted.should contain("\e[4;3H\eP0;1;0q\"1;1;80;40") # below it
     emitted.index!("men").should be < emitted.index!("\eP0;1;0q")
-    # Re-emitted every frame, as a whole sixel is, from the cached parts.
-    frame(s, buf).scan("\eP0;1;0q").size.should eq 4
+    # Nothing wrote over the parts: none is sent again.
+    frame s, buf
+    frame(s, buf).should_not contain("\eP0;1;0q")
     menu.hide
     emitted = frame s, buf
     emitted.scan("\eP0;1;0q").size.should eq 1
@@ -244,7 +245,8 @@ describe "a cell-drawing picture under a popup with blank cells" do
     frame(s, buf).should_not contain("\e[3;5H")
     emitted = frame s, buf
     emitted.should contain("\e[3;5H   ")
-    emitted.index!("\e[3;5H").should be < emitted.index!("\eP0;1;0q")
+    # They erase the picture under the popup only: its parts stay as they are.
+    emitted.should_not contain("\eP0;1;0q")
     frame(s, buf).should_not contain("\e[3;5H")
     blank.destroy
   ensure

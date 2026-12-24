@@ -367,11 +367,9 @@ module Crysterm
         {literals, keys}
       end
 
-      # A Kitty image is a separate layer kitty's cells never overdraw, so it
-      # only needs (re)emitting on actual change (frame/move/resize) or after
-      # the terminal may have lost it (`Window#overdrawn?`: a clear, or cells
-      # written over it on a terminal that keeps images in its cells).
-      protected def repaint_every_frame? : Bool
+      # A Kitty image is a separate layer kitty's cells never overdraw (a
+      # terminal keeping images in its cells, as WezTerm does, erases them).
+      protected def drawn_in_cells? : Bool
         false
       end
 
