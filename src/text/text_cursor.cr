@@ -262,9 +262,13 @@ module Crysterm
     # Inserts *markdown* at the cursor as a formatted fragment, replacing any
     # selection — one undo step (Qt has no direct analogue; mirrors
     # `#insert_html`). Wraps `#insert_fragment` over
-    # `TextDocumentFragment.from_markdown`.
+    # `TextDocumentFragment.from_markdown`, without its source lines
+    # (`TextBlock#source_line`): they count from the snippet's start, and the
+    # document's stay in order (`TextDocument#block_from_source_line`).
     def insert_markdown(markdown : String) : Nil
-      insert_fragment(TextDocumentFragment.from_markdown(markdown))
+      frag = TextDocumentFragment.from_markdown(markdown)
+      frag.blocks.each(&.source_line=(nil))
+      insert_fragment(frag)
     end
 
     # Inserts *tags* markup (the toolkit's home interchange format — see
