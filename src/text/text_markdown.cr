@@ -1254,6 +1254,8 @@ module Crysterm
           when .soft_break?, .line_break?
             io << '\n'
             n += 1
+          when .html_inline?
+            n = append_bounded io, " ", limit, n if br?(child)
           else
             n = collect_leading_text child, io, limit, n
           end
@@ -1271,6 +1273,12 @@ module Crysterm
         n + s.size
       end
 
+      # Whether *node*, inline HTML, is a `<br>`: the line break of a table
+      # cell, which holds one line here.
+      private def br?(node : Markd::Node) : Bool
+        node.text.matches?(/\A<br\s*\/?>\z/i)
+      end
+
       private def collect_text(node : Markd::Node, io : IO) : Nil
         child = node.first_child?
         while child
@@ -1278,6 +1286,7 @@ module Crysterm
           when .text?                     then io << child.text
           when .code?                     then io << child.text
           when .soft_break?, .line_break? then io << '\n'
+          when .html_inline?              then io << ' ' if br?(child)
           when .image?
             # The same degrade as the rich path (`walk_children`): the
             # picture-frame glyph, then the alt text — so a table cell holding
@@ -1690,9 +1699,7 @@ module Crysterm
         data = run.select { |b| TextTable.data_row?(b.text) }
         return if data.empty?
         prefix = "> " * run.first.block_format.quote_level
-        # A literal `|` in a cell must not read back as a cell boundary,
-        # and a literal `&` must not entity-decode on re-import.
-        rows = data.map { |b| TextTable.row_cells(b).map(&.gsub("|", "\\|").gsub("&", "\\&")) }
+        rows = data.map { |b| TextTable.row_cells(b).map { |cell| escape_cell(cell) } }
         io << prefix << "| " << rows[0].join(" | ") << " |"
         io << '\n' << prefix << '|'
         tf.columns.times do |c|
@@ -1701,6 +1708,18 @@ module Crysterm
         rows[1..].each do |cells|
           io << '\n' << prefix << "| " << cells.join(" | ") << " |"
         end
+      end
+
+      # What a cell's text would be read as something else for: a cell
+      # boundary, an entity, a tag, emphasis, a code span, a link. A `_`
+      # between letters or digits (`snake_case`, a URL) is none; a `~` is
+      # text to the importer's cells.
+      CELL_MARKUP = /[\\`*\[\]|&]|<(?=[A-Za-z\/!?])|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/
+
+      # A cell's plain text, its markup characters escaped: the importer keeps
+      # a cell's text only, so what is left of them is text.
+      private def escape_cell(text : String) : String
+        text.gsub(CELL_MARKUP) { |s| "\\#{s}" }
       end
 
       # A fenced-code row: a `code_language` block (the importer's marker)
