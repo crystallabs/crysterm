@@ -1400,6 +1400,9 @@ module Crysterm
     #
     # Only the row's dirty range and the cell to either side of it can hold a
     # pair broken since the last draw.
+    #
+    # A wide `fill_char` is laid one lead per cell, without continuations, and
+    # `#draw` prints every other one: two such cells are a whole glyph.
     private def repair_wide_pairs(line : Row) : Nil
       return unless line.dirty
       chars = line.chars
@@ -1412,13 +1415,20 @@ module Crysterm
         lo -= 1
       end
       has_g = line.has_graphemes?
+      # Enter a run of wide fill at its start, to pair its cells as they print.
+      ch = chars.unsafe_fetch lo
+      if lo > 0 && wide_lead?(line, lo, ch, has_g)
+        while lo > 0 && chars.unsafe_fetch(lo - 1) == ch
+          lo -= 1
+        end
+      end
       x = lo
       while x <= hi
         ch = chars.unsafe_fetch x
         if ch == Cell::CONTINUATION
           blank_wide_half line, x
         elsif (has_g || ch.ord >= 0x1100) && wide_lead?(line, x, ch, has_g)
-          if x < last && chars.unsafe_fetch(x + 1) == Cell::CONTINUATION
+          if x < last && (chars.unsafe_fetch(x + 1) == Cell::CONTINUATION || wide_fill?(chars, x))
             x += 1
           else
             blank_wide_half line, x
@@ -1426,6 +1436,13 @@ module Crysterm
         end
         x += 1
       end
+    end
+
+    # Whether the wide lead at *x* and the cell after it are two cells of a wide
+    # fill: the same glyph twice, the second without a continuation of its own
+    # (with one, it begins a glyph painted over the first one's other half).
+    private def wide_fill?(chars : Array(Char), x : Int32) : Bool
+      chars.unsafe_fetch(x + 1) == chars.unsafe_fetch(x) && chars[x + 2]? != Cell::CONTINUATION
     end
 
     private def blank_wide_half(line : Row, x : Int32) : Nil

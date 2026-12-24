@@ -75,6 +75,26 @@ describe "content-exhausted fill tail" do
     s.cell_rows[1][1].char.should eq '好'
     s.cell_rows[1][5].char.should eq '好'
   end
+
+  it "prints a wide fill char whole up to a box over it, and nothing of the half it covers" do
+    sent = IO::Memory.new
+    s = Crysterm::Window.new(input: IO::Memory.new, output: sent,
+      error: IO::Memory.new, width: 20, height: 2, full_unicode: true)
+    w = Widget::Box.new parent: s, top: 0, left: 0, width: 10, height: 1
+    w.style.fill_char = '好'
+    s.repaint
+    sent.to_s.count('好').should eq 5
+    box = Widget::Box.new parent: s, top: 0, left: 5, width: 5, height: 1, content: "abcde"
+    sent.clear
+    s.repaint
+    sent.to_s.should contain("abcde")
+    # Columns 0..3 hold two whole glyphs still; column 4 lost its other half.
+    s.cell_rows[0][3].char.should eq '好'
+    s.cell_rows[0][4].char.should eq ' '
+    box.destroy
+  ensure
+    s.try &.destroy
+  end
 end
 
 # Packs a bare bg color the way the render path does, for attr comparison.
