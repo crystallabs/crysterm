@@ -102,11 +102,13 @@ module Crysterm
       # argument order, matching every other container add-verb in the toolkit (a
       # deliberate, uniform deviation from Qt's widget-first `addPage`). Returns `self`.
       def add_page(title : String, page : Widget) : self
-        @titles << title
         # Fill the wizard above the button row.
         stretch_child page, top: 0, bottom: @button_height
-        @pages << page
+        # Appended before it is registered: re-adding a page the wizard already
+        # holds detaches it first (`#remove`), so the re-add is a move.
         append page
+        @titles << title
+        @pages << page
         register_page page
         refresh_buttons
         self
@@ -115,6 +117,15 @@ module Crysterm
       # :ditto: — untitled overload for when a page needs no caption.
       def add_page(page : Widget) : self
         add_page "", page
+      end
+
+      # Catches a page detached by any path — `page.destroy`, a bare `#remove`,
+      # a reparenting append — and drops it from `#pages`/`#titles`, so the
+      # wizard neither walks onto a page that is gone nor misplaces Finish.
+      def remove(element)
+        snap = page_removal_snapshot element
+        super
+        refresh_buttons if finish_page_removal(snap) { |i| @titles.delete_at i }
       end
 
       # Goes to the previous page (no-op on the first). Distinct from the mixin's
