@@ -460,7 +460,8 @@ module Crysterm
         return unless el
         idx = @item_boxes.index(el)
         fire (idx || current_index), el
-        self.current_index = idx if idx
+        # Looked up again: the callback may have added or removed commands.
+        @item_boxes.index(el).try { |i| self.current_index = i }
         update!
       end
 
