@@ -120,8 +120,12 @@ module Crysterm
       # before it. Adding the same widget twice is a no-op. Returns *widget*.
       def add_permanent_widget(widget : Widget) : Widget
         return widget if @permanent_widgets.includes? widget
-        @permanent_widgets << widget
+        # A normal field turns permanent, shown again if a message hid it.
+        remove_widget widget
+        # Appended before it is registered: appending a widget that is already
+        # a child here detaches it first (`#remove`), which unregisters it.
         append widget
+        @permanent_widgets << widget
         # A full-width message covering the fields covers a new one too.
         if @covering && widget.visible?
           widget.hide
@@ -160,12 +164,17 @@ module Crysterm
       # hidden until the application shows it.
       def add_widget(widget : Widget) : Widget
         return widget if @normal_widgets.includes? widget
-        @normal_widgets << widget
+        # A permanent field turns normal, shown again if a message covered it.
+        remove_permanent_widget widget
+        # Parented before it is registered, as in `#add_permanent_widget`;
+        # detached first so the index below is not shifted by its own removal.
+        widget.remove_from_parent
         if (first = @permanent_widgets.first?) && (index = @children.index(first))
           insert widget, index
         else
           append widget
         end
+        @normal_widgets << widget
         displace widget if message_showing?
         update!
         widget

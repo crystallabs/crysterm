@@ -119,4 +119,35 @@ describe "StatusBar normal fields" do
     line[20, 10].should start_with "notes.md"
     line[0, 20].rstrip.should end_with "UTF-8"
   end
+
+  it "registers a field that is already a child of the bar" do
+    s = headless_screen(40, 3)
+    bar = Widget::StatusBar.new parent: s, bottom: 0, left: 0, width: "100%", height: 1
+    pos = Widget::Label.new parent: bar, content: "Ln 1", width: 10
+    name = Widget::Label.new parent: bar, content: "notes.md"
+    bar.add_permanent_widget pos
+    bar.add_widget name
+    bar.permanent_widgets.should eq [pos]
+    bar.normal_widgets.should eq [name]
+  end
+
+  it "turns a permanent field into a normal one and back" do
+    s = headless_screen(40, 3)
+    bar = Widget::StatusBar.new parent: s, bottom: 0, left: 0, width: "100%", height: 1
+    a = field "A", width: 5
+    b = field "B", width: 5
+    bar.add_permanent_widget a
+    bar.add_permanent_widget b
+    bar.add_widget a
+    bar.normal_widgets.should eq [a]
+    bar.permanent_widgets.should eq [b]
+    s.repaint
+    a.aleft.should be < b.aleft
+    # Hidden by the message as a normal field, it shows as a permanent one.
+    bar.show_message "Busy"
+    bar.add_permanent_widget a
+    bar.normal_widgets.should be_empty
+    bar.permanent_widgets.should eq [b, a]
+    a.visible?.should be_true
+  end
 end
