@@ -1755,17 +1755,20 @@ module Crysterm
       # indented — the only position CommonMark lets close a fence) on any
       # of the run's lines, so content that is itself a backtick run can't
       # close the fence early on re-import. `wrap_code`'s rule, per line;
-      # minimum the standard 3.
+      # minimum the standard 3. Tildes instead when the info string has a
+      # backtick, which only a tilde fence's may.
       private def fence_ticks(blocks : Array(TextBlock), first : Int32, ql : Int32) : String
+        tick, leading = '`', /\A\s{0,3}(`+)/
+        tick, leading = '~', /\A\s{0,3}(~+)/ if blocks[first].block_format.code_language.try(&.includes?('`'))
         run = 0
         j = first
         while fence_member?(blocks, j, first, ql)
-          if len = blocks[j].text[/\A\s{0,3}(`+)/, 1]?.try(&.size)
+          if len = blocks[j].text[leading, 1]?.try(&.size)
             run = len if run < len
           end
           j += 1
         end
-        "`" * Math.max(3, run + 1)
+        tick.to_s * Math.max(3, run + 1)
       end
 
       # Does the contiguous code-block/quote-level run starting at *i* form a
