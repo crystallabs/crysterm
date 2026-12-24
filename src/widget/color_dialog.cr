@@ -450,7 +450,9 @@ module Crysterm
           window?.try &.remove_popup_grab self
         end
         uninstall_dialog_keys
-        window?.try &.restore_focus
+        # Only while a question is open: the saved-focus slot is the window's,
+        # and an idle dialog would take another open dialog's.
+        window?.try &.restore_focus if @callback
       end
 
       # Teardown outside the accept/cancel path. Discards the callback too, so a

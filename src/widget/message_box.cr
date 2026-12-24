@@ -369,10 +369,14 @@ module Crysterm
         # Drop the question accelerator via its captured window — safe here
         # (still attached) and after detach alike.
         @ask_keys.off
-        # Run the OK/Cancel teardown while `window?` is still valid; `super`
-        # detaches us, and `teardown_ok_cancel` needs the window for
-        # `restore_focus`.
-        window?.try { teardown_ok_cancel @ev_ok, @ev_cancel }
+        # Close while `window?` is still valid; `super` detaches us. The saved
+        # focus is the box's to restore only while it presents something that
+        # saved it: the slot is the window's, and an idle box would take
+        # another open dialog's.
+        hide
+        window?.try &.restore_focus if focus_saved?
+        @ev_ok.try &.off
+        @ev_cancel.try &.off
         # Invalidate any armed *timed* dismissal fiber too, so its `end_it`
         # no-ops rather than firing against the torn-down widget.
         bump_dismiss_gen
@@ -403,6 +407,12 @@ module Crysterm
         # timeout or `#accept` — is the affirmative outcome.
         done Code::Accepted
         callback.try &.call
+      end
+
+      # Whether the current presentation saved the focus: a question, or a
+      # notification that took it to scroll.
+      private def focus_saved? : Bool
+        question_pending? || (!@dismiss_callback.nil? && scrollable?)
       end
 
       # Whether a question form is currently awaiting an answer.
