@@ -144,7 +144,7 @@ module Crysterm
       # Steps the value up by *by* (defaults to one `#single_step`), saturating
       # to the bound on overflow. Internal engine behind `#step_up`/`#step_by`.
       protected def step_value_up(by : T = @single_step)
-        self.value = @value + by
+        self.value = settle_step(@value + by)
       rescue OverflowError
         # `@value + by` exceeded T's representable range (e.g. Up at
         # `maximum: Int32::MAX`). Saturate to the bound (Qt behavior) rather than
@@ -156,9 +156,15 @@ module Crysterm
       # Steps the value down by *by* (defaults to one `#single_step`), saturating
       # to the bound on overflow. Internal engine behind `#step_down`/`#step_by`.
       protected def step_value_down(by : T = @single_step)
-        self.value = @value - by
+        self.value = settle_step(@value - by)
       rescue OverflowError
         step_overflow_saturate(by < T.zero)
+      end
+
+      # Overridable hook adjusting the result *v* of a step before it is assigned.
+      # Returns it as is by default.
+      protected def settle_step(v : T) : T
+        v
       end
 
       # Steps the value by *steps* line-steps (Qt's `QAbstractSpinBox#stepBy`),

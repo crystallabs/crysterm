@@ -62,6 +62,19 @@ module Crysterm
         setup_spinbox_editing value, wrapping
       end
 
+      # Removes the rounding error steps accumulate: a result that differs from its
+      # displayed number by less than a millionth of the last shown digit becomes
+      # that number. Ten steps of 0.1 then reach 1.0 rather than just short of it
+      # (one more step would change the value but not the text), and stepping back
+      # reaches 0.0 rather than a tiny negative shown as "-0.00". A step finer than
+      # `#decimals` is left alone.
+      protected def settle_step(v : Float64) : Float64
+        shown = v.round(@decimals)
+        noise = Math.min(10.0 ** -(@decimals + 6), @single_step.abs * 1e-3)
+        # `+ 0.0` turns a negative zero into a plain one.
+        (shown - v).abs < noise ? shown + 0.0 : v
+      end
+
       # Emit the `Float64` value-change signal (`RangedValue` hook).
       protected def emit_value_change : Nil
         emit Crysterm::Event::DoubleValueChanged, @value
