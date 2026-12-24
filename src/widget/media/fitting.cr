@@ -23,12 +23,15 @@ module Crysterm
           # Pin height (derive width) when the box is "wider" than the image for
           # Contain, or "taller" for Cover; pin width otherwise.
           pin_height = contain? ? (box_ar > ar) : (box_ar < ar)
+          # Keeps the derived edge of a strip thousands of times longer than it
+          # is wide within `Int32`.
+          max_edge = 268_435_456.0
           if pin_height
             dh = bh
-            dw = (bh * ar).round.to_i
+            dw = (bh * ar).round.clamp(1.0, max_edge).to_i
           else
             dw = bw
-            dh = (dw / ar).round.to_i
+            dh = (dw / ar).round.clamp(1.0, max_edge).to_i
           end
           dw = 1 if dw < 1
           dh = 1 if dh < 1
@@ -147,13 +150,9 @@ module Crysterm
           fch = {(sh / car).round.to_i, 1}.max # footprint cells tall  (cell h÷w)
           tw = {fcw * sub_w, 1}.max            # → sub-pixels for this backend
           th = {fch * sub_h, 1}.max
-          sampled = png.create_cellmap(src_bmp, cmwidth: tw, cmheight: th, cell_aspect: 1.0,
-            into: sample_into)
-          return if sampled.empty?
-          nw, nh = Media.dims(sampled)
           # Center on a whole-cell boundary (see the letterbox note below).
-          return place_at sampled, bw, bh, snap((bw - nw) // 2, sub_w), snap((bh - nh) // 2, sub_h),
-            into: place_into
+          return sample_window src_bmp, tw, th, bw, bh,
+            snap((bw - tw) // 2, sub_w), snap((bh - th) // 2, sub_h), into: place_into
         end
 
         dw, dh, ox, oy = fit.layout(bw, bh, (sw * aspect_mul).round.to_i, sh)
@@ -171,6 +170,11 @@ module Crysterm
           dh = {snap(dh, sub_h), sub_h}.max
           ox = snap(ox, sub_w)
           oy = snap(oy, sub_h)
+        end
+
+        # Cropped to the box: sample only the part of the picture that shows.
+        if dw > bw || dh > bh
+          return sample_window src_bmp, dw, dh, bw, bh, ox, oy, into: place_into
         end
 
         sampled = png.create_cellmap(src_bmp, cmwidth: dw, cmheight: dh, cell_aspect: 1.0,
@@ -208,6 +212,49 @@ module Crysterm
         place_at src, bw, bh, (bw - nw) // 2, (bh - nh) // 2, into: into
       end
 
+      # The *bw*×*bh* window, transparent outside the picture, onto *src* laid
+      # out at *dw*×*dh* with its top-left at (*ox*, *oy*): what `#place_at`
+      # makes of `create_cellmap`'s *dw*×*dh* resample, pixel for pixel, at
+      # the cost of the window instead of the whole layout (which for a large
+      # picture at 1:1, or an elongated one covering the box, is many times
+      # the window). *into* as in `#place_at`.
+      private def self.sample_window(src : PNGGIF::Bitmap, dw : Int32, dh : Int32,
+                                     bw : Int32, bh : Int32, ox : Int32, oy : Int32,
+                                     into : PNGGIF::Bitmap? = nil) : PNGGIF::Bitmap
+        canvas = blank_canvas bw, bh, into
+        w, h = Media.dims src
+        xs = w / dw
+        ys = h / dh
+        x0 = Math.max 0, ox
+        x1 = Math.min bw, ox + dw
+        y0 = Math.max 0, oy
+        y1 = Math.min bh, oy + dh
+        # The source column of each visible one, the same for every row.
+        columns = Array(Int32).new(Math.max(0, x1 - x0)) { |i| sample_index x0 + i - ox, xs, w }
+        (y0...y1).each do |y|
+          row = src[sample_index y - oy, ys, h]
+          line = canvas[y]
+          columns.each_with_index { |sx, i| line[x0 + i] = row[sx]? || TRANSPARENT }
+        end
+        canvas
+      end
+
+      # The source index under the centre of output pixel *i*, *step* source
+      # pixels to one, clamped to the last of *size* — `create_cellmap`'s
+      # sampling rule.
+      private def self.sample_index(i : Int32, step : Float64, size : Int32) : Int32
+        Math.min(((i + 0.5) * step).to_i, size - 1)
+      end
+
+      # A fully transparent *bw*×*bh* canvas: *into*, brought to that size in
+      # place, or a new one.
+      private def self.blank_canvas(bw : Int32, bh : Int32, into : PNGGIF::Bitmap?) : PNGGIF::Bitmap
+        return Array(Array(PNGGIF::Pixel)).new(bh) { Array.new(bw, TRANSPARENT) } unless into
+        resize_canvas into, bw, bh
+        into.each &.fill(TRANSPARENT)
+        into
+      end
+
       # Copies *src* into a *bw*×*bh* fully-transparent canvas at pixel offset
       # (*ox*, *oy*), clipping anything outside the canvas.
       #
@@ -222,13 +269,7 @@ module Crysterm
       private def self.place_at(src : PNGGIF::Bitmap, bw : Int32, bh : Int32,
                                 ox : Int32, oy : Int32,
                                 into : PNGGIF::Bitmap? = nil) : PNGGIF::Bitmap
-        canvas = into
-        if canvas
-          resize_canvas canvas, bw, bh
-          canvas.each &.fill(TRANSPARENT)
-        else
-          canvas = Array(Array(PNGGIF::Pixel)).new(bh) { Array.new(bw, TRANSPARENT) }
-        end
+        canvas = blank_canvas bw, bh, into
         sh = src.size
         return canvas if sh <= 0
 
