@@ -19,17 +19,15 @@ module Crysterm
     #   images too, or an erase of whole rows) or scrolled (insert/delete-line
     #   ops), which no cell comparison sees.
     #
-    # `#draw` records, per row, the first and last column it wrote; the wipes
-    # set a flag; `#overdrawn?` answers for a rectangle during `Event::Rendered`,
-    # after which the record is reset for the next frame.
+    # `#draw` records the runs of columns it wrote; the wipes set a flag;
+    # `#overdrawn?` answers for a rectangle during `Event::Rendered`, after which
+    # the record is reset for the next frame.
 
-    # Per surface row, the first and last column `#draw` wrote since the last
-    # `Event::Rendered` (`-1` when none). Grown to the row count on demand.
-    @_overdraw_lo = [] of Int32
-    @_overdraw_hi = [] of Int32
-
-    # Whether any row holds a record (so the reset is skipped on idle frames).
-    @_overdraw_any = false
+    # The runs of cells `#draw` wrote since the last `Event::Rendered`, each a
+    # row and its first and last column. Cells left unwritten between two runs
+    # of a row are in neither, so a picture between two changing widgets is not
+    # taken for written over.
+    @_overdraw_runs = [] of {Int32, Int32, Int32}
 
     # Whether the surface was wiped or scrolled since the last `Event::Rendered`.
     @_overdraw_all = false
@@ -41,16 +39,9 @@ module Crysterm
     # repainting when nothing changed.
     def overdrawn?(x : Int32, y : Int32, w : Int32, h : Int32) : Bool
       return true if @_overdraw_all
-      return false unless @_overdraw_any
-      x2 = x + w - 1
-      y0 = Math.max(y, 0)
-      y1 = Math.min(y + h, @_overdraw_lo.size) - 1
-      y0.upto(y1) do |row|
-        lo = @_overdraw_lo.unsafe_fetch(row)
-        next if lo < 0
-        return true if lo <= x2 && @_overdraw_hi.unsafe_fetch(row) >= x
+      @_overdraw_runs.any? do |(row, lo, hi)|
+        y <= row < y + h && lo < x + w && hi >= x
       end
-      false
     end
 
     # Whether the surface itself was wiped or scrolled since the previous
@@ -66,16 +57,7 @@ module Crysterm
     # Records that `#draw` wrote columns *lo*..*hi* of row *y*.
     @[AlwaysInline]
     private def note_overdraw(y : Int32, lo : Int32, hi : Int32) : Nil
-      if y >= @_overdraw_lo.size
-        (y + 1 - @_overdraw_lo.size).times do
-          @_overdraw_lo << -1
-          @_overdraw_hi << -1
-        end
-      end
-      cur = @_overdraw_lo.unsafe_fetch(y)
-      @_overdraw_lo[y] = lo if cur < 0 || lo < cur
-      @_overdraw_hi[y] = hi if hi > @_overdraw_hi.unsafe_fetch(y)
-      @_overdraw_any = true
+      @_overdraw_runs << {y, lo, hi}
     end
 
     # Records that the whole surface may have been written over (cleared,
@@ -97,10 +79,7 @@ module Crysterm
     # Forgets the record, once `Event::Rendered` has been delivered.
     private def reset_overdraw : Nil
       @_overdraw_all = false
-      return unless @_overdraw_any
-      @_overdraw_any = false
-      @_overdraw_lo.fill -1
-      @_overdraw_hi.fill -1
+      @_overdraw_runs.clear
     end
   end
 end

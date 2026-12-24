@@ -58,6 +58,24 @@ describe "Window#overdrawn?" do
   ensure
     s.try &.destroy
   end
+
+  it "leaves out the cells between two parts of a row that were written" do
+    buf = IO::Memory.new
+    s = overdraw_window buf
+    a = Widget::Box.new parent: s, top: 3, left: 0, width: 6, height: 1, content: "aa"
+    b = Widget::Box.new parent: s, top: 3, left: 30, width: 6, height: 1, content: "bb"
+    3.times { frame s, buf }
+    seen = [] of Tuple(Bool, Bool, Bool)
+    s.on(Event::Rendered) do
+      seen << {s.overdrawn?(0, 3, 2, 1), s.overdrawn?(2, 3, 28, 1), s.overdrawn?(30, 3, 2, 1)}
+    end
+    a.content = "xx"
+    b.content = "yy"
+    frame s, buf
+    seen.last.should eq({true, false, true})
+  ensure
+    s.try &.destroy
+  end
 end
 
 describe "Media::Kitty overdraw" do
