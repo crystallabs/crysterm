@@ -784,6 +784,14 @@ module Crysterm
         update!
       end
 
+      # Hiding a popped-up menu directly is a dismissal like any other: its
+      # submenus, modal grab and click-away watcher go with it (`#hide_popup`,
+      # which comes back here out of popup mode).
+      def hide
+        return hide_popup if @popup_mode
+        super
+      end
+
       def destroy
         hide_popup
         close_submenu
