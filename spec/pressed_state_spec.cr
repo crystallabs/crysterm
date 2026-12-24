@@ -112,6 +112,27 @@ describe "QSS :pressed positional offset" do
     b.styles.normal.offset?.should be_false
   end
 
+  it "does not nudge a state by the base rule's own position" do
+    s = headless_screen(20, 12)
+    b = Widget::Button.new parent: s, width: 6, height: 1, text: "OK"
+    s.stylesheet = "Button { top: 5; left: 4; } " \
+                   "Button:hover { color: red; } " \
+                   "Button:pressed { left: 1; }"
+    s.repaint
+
+    b.state = :hovered
+    s.repaint
+    b.styles.hovered.offset?.should be_false
+    b.lpos.not_nil!.xi.should eq 4
+    b.lpos.not_nil!.yi.should eq 5
+
+    # The state's own edge still nudges, on its axis alone.
+    b.state = :selected
+    s.repaint
+    b.lpos.not_nil!.xi.should eq 5
+    b.lpos.not_nil!.yi.should eq 5
+  end
+
   it "treats normal-state top/left as absolute geometry, not an offset" do
     s = headless_screen(20, 6)
     b = Widget::Button.new parent: s, width: 6, height: 1, text: "OK"

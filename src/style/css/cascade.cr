@@ -174,6 +174,11 @@ module Crysterm
         # `color`/`background-color` and destined for the `:selected` state (Qt's
         # selection colors are a state-independent appearance, like geometry).
         sel_acc = Hash(String, Array(Entry)).new # key -> selected-state entries
+        # State rules' entries that declare an edge (`top`/`left`/…), which nudge
+        # the state's box. Kept apart from `acc`, where the base rules are folded
+        # into each state too: a base rule's edge is the widget's position, not a
+        # nudge of the state.
+        edge_acc = Hash(Tuple(String, WidgetState), Array(Entry)).new
 
         # Per-tier sheet slot, driving `SHEET_ORDER_BIAS` (the first sheet at a
         # tier is unbiased, so the common default+author case copies nothing).
@@ -234,6 +239,8 @@ module Crysterm
             entries = bias_entries(rule_entries(sheet, rule_index, rule, rule.state ? state_tier(tier) : tier), bias)
             sel_entries = bias_entries(selection_entries(sheet, rule_index, rule, tier), bias)
             next if entries.empty? && sel_entries.empty?
+            nudges = sheet.has_geometry? && (rule_state = rule.state) && !rule_state.normal? &&
+                     entries.any?(&.[4].any? { |property, _| Geometry.offset_property?(property) })
             nodes.each do |node|
               key = node["data-uid"]?.try(&.val)
               next unless key
@@ -247,6 +254,7 @@ module Crysterm
               unless entries.empty?
                 if state = rule.state
                   (acc[{key, state}] ||= [] of Entry).concat entries
+                  (edge_acc[{key, state}] ||= [] of Entry).concat entries if nudges
                   (stated_keys[key] ||= Set(WidgetState).new) << state
                   # A state rule on a sub-element (`uid::slot:hover`) marks only
                   # the slot key stated, yet `touched` derives the parent uid and
@@ -380,12 +388,11 @@ module Crysterm
           # (now sorted) normal-state entries. In a *state* rule the edge
           # properties instead mean a relative positional nudge (Qt's QSS
           # `:pressed { top: 1; left: 1 }`), stored on the state's style.
-          if any_geometry
-            if state.normal?
-              apply_geometry widget, entries, variables, resolved
-            else
-              apply_state_offsets style, entries, variables, resolved
-            end
+          if state.normal?
+            apply_geometry widget, entries, variables, resolved if any_geometry
+          elsif edges = edge_acc[{uid, state}]?
+            sort_entries! edges
+            apply_state_offsets style, edges, variables, resolved
           end
           widget.css_styled = true
         end
@@ -926,8 +933,8 @@ module Crysterm
 
       # Applies a state rule's edge declarations (`top`/`left`/`right`/`bottom`)
       # as positional offsets onto the state's *style*, in cascade order (last
-      # wins) — the non-`normal` counterpart of `apply_geometry`. Entries are
-      # already sorted by the caller's `apply_entries_with_inline`.
+      # wins) — the non-`normal` counterpart of `apply_geometry`. *entries* are
+      # the state rules' own, already sorted by the caller.
       private def self.apply_state_offsets(style : Style, entries : Array(Entry), variables : Hash(String, String), resolved : Hash(String, String)) : Nil
         entries.each do |entry|
           entry[4].each do |property, value|
