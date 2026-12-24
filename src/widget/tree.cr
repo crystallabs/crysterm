@@ -373,18 +373,21 @@ module Crysterm
         @node_row.clear
         rows = [] of String
         @roots.each { |n| flatten n, rows, 0 }
+        # A node hidden by a collapse passes the cursor up to its nearest
+        # still-visible ancestor, as in Qt.
+        @cursor_row = prev.try { |n| @node_row[n]? || nearest_visible_ancestor(n).try { |anc| @node_row[anc]? } }
         self.items = rows
-        if prev
-          if i = @node_row[prev]?
-            self.current_index = i
-          elsif (anc = nearest_visible_ancestor prev) && (j = @node_row[anc]?)
-            # Previously-selected node was hidden by a collapse; follow selection
-            # up to its nearest still-visible ancestor, as Qt does, rather than
-            # stranding it on row 0.
-            self.current_index = j
-          end
-        end
+        @cursor_row = nil
         update!
+      end
+
+      # The row `#rebuild` wants the cursor on, handed to `#items=` through
+      # `#row_to_restore`. Rows of different nodes often read the same, so the
+      # text lookup of the base would first land on the wrong one.
+      @cursor_row : Int32?
+
+      protected def row_to_restore(items : Array(String), previous : Int32, text : String) : Int32
+        @cursor_row || super
       end
 
       # Nearest ancestor of *node* that is currently a visible row, or `nil`.
