@@ -67,7 +67,10 @@ module Crysterm
       # Removes `element` from list of children widgets
       def remove(element : Widget)
         return unless @children_set.delete element
-        return unless i = @children.index(element)
+        # Checked at the end first: a container emptied from there would otherwise
+        # scan all its children for each one it drops.
+        i = @children.last?.same?(element) ? @children.size - 1 : @children.index(element)
+        return unless i
         # No need to erase the removed element's old footprint: the cell buffer
         # is cleared each frame, so it simply stops being repainted.
         @children.delete_at i
