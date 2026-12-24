@@ -295,7 +295,7 @@ module Crysterm
         # At-rule names are case-insensitive (`@IMPORT`/`@Layer`); the slice
         # offsets below are by the fixed name length, so they hold for any case.
         if Case.at_rule?(prelude, "import")
-          handle_import prelude, layer_rank, ctx
+          handle_import prelude, media, layer_rank, ctx
         elsif Case.at_rule?(prelude, "layer")
           prelude[6..].split(',').each { |name| ctx.layer_rank(name.strip) unless name.strip.empty? }
         elsif parents.empty?
@@ -447,10 +447,22 @@ module Crysterm
 
       # Loads `@import "file";` (or `@import url(file);`) relative to the base
       # path and parses it inline, so its rules precede — and are overridden
-      # by — the importing file's.
-      private def self.handle_import(prelude : String, layer_rank : Int32, ctx : ParseCtx) : Nil
-        path = prelude[/@import\s+(?:url\()?["']?([^"')]+)["']?\)?/i, 1]?
-        return unless path
+      # by — the importing file's. What follows the file name applies to all of
+      # its rules: a cascade layer (`layer` or `layer(name)`), then a media
+      # query. A `.qss` file is translated, as `.from_file` does.
+      private def self.handle_import(prelude : String, media : MediaQuery?, layer_rank : Int32, ctx : ParseCtx) : Nil
+        return unless match = prelude.match(/@import\s+(?:url\()?["']?([^"')]+)["']?\)?/i)
+        path = match[1]
+        condition = match.post_match.strip
+        if layer = condition.match(/\Alayer(?:\(([^)]*)\))?(?![\w-])/i)
+          name = layer[1]?.try(&.strip) || ""
+          layer_rank = ctx.layer_rank(name.empty? ? "@#{ctx.layers.size}" : name)
+          condition = layer.post_match.strip
+        end
+        unless condition.empty?
+          query = MediaQuery.parse(condition)
+          media = media ? media.and(query) : query
+        end
         base = ctx.base_path
         resolved = base ? File.expand_path(path, File.directory?(base) ? base : File.dirname(base)) : path
         content = begin
@@ -471,7 +483,8 @@ module Crysterm
         saved = ctx.base_path
         ctx.base_path = resolved
         begin
-          parse_scope decommented(content), [] of String, nil, layer_rank, ctx
+          content = Qss.to_css(content) if resolved.downcase.ends_with?(".qss")
+          parse_scope decommented(content), [] of String, media, layer_rank, ctx
         ensure
           ctx.base_path = saved
           ctx.importing.delete resolved
