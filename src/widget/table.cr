@@ -139,9 +139,10 @@ module Crysterm
         @rows.max_of?(&.size) || 0
       end
 
-      # The cell at *row*/*col*, or `nil` when either index is out of range
-      # (row 0 is the header row).
+      # The cell at *row*/*col*, or `nil` when either index is out of range (row 0
+      # is the header row; a negative index does not count from the end).
       def [](row : Int, col : Int) : String?
+        return if row < 0 || col < 0
         @rows[row]?.try &.[col]?
       end
 
@@ -151,7 +152,7 @@ module Crysterm
       # through `#rows=`. Out-of-range indices are a no-op, as is writing the
       # value already there.
       def []=(row : Int, col : Int, value : String) : String
-        r = @rows[row]?
+        r = @rows[row]? if row >= 0
         return value unless r && 0 <= col < r.size
         return value if r[col] == value
         r[col] = value
