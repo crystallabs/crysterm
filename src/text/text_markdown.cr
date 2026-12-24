@@ -788,6 +788,9 @@ module Crysterm
           # rest of the format is the closed block's own (an image, a top
           # margin) or is stamped again by `start_block` (quote level).
           level = @block_format.heading_level
+          # A break right after a task marker (`[x]\\`) stands for the
+          # character still to be stripped after it.
+          @strip_task = 0
           end_block
           next_source_line
           start_block(level > 0 ? TextBlockFormat.new(heading_level: level) : TextBlockFormat.default)
