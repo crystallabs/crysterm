@@ -32,8 +32,9 @@ module Crysterm
 
     # The last explicit SGR-Pixels request made through `#enable_mouse`
     # (`pixels: :on`/`:off`); bare `:auto` re-asserts leave it untouched and
-    # re-apply it instead. See `#enable_mouse`.
-    @_mouse_pixels_wanted = false
+    # re-apply it instead. See `#enable_mouse`. It is the application's request,
+    # so a reconnect carries it to the new device (`#reconnected`).
+    protected setter _mouse_pixels_wanted = false
 
     # Connection to the `gpm` daemon, if one was established.
     @_gpm : GPM? = nil

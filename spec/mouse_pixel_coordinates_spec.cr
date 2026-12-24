@@ -124,4 +124,18 @@ describe "SGR-Pixels mouse coordinates (DEC 1016)" do
     m.px.should be_nil
     m.py.should be_nil
   end
+
+  it "keeps the application's request across a reconnect" do
+    s = pixel_screen IO::Memory.new
+    s.screen.cell_pixel_width = 8
+    s.screen.cell_pixel_height = 16
+    s.enable_mouse(pixels: :on)
+
+    s.connect IO::Memory.new, IO::Memory.new
+    s.screen.cell_pixel_width = 8
+    s.screen.cell_pixel_height = 16
+    s.start_input
+    s.tput.mouse_cell_pixels.should eq({8, 16})
+    s.destroy
+  end
 end

@@ -521,6 +521,8 @@ module Crysterm
       # The pointer-shape policy is the application's choice, not a property
       # of the terminal left behind.
       s.mouse_cursor_shaping = @mouse_cursor_shaping
+      # So is its request for pixel coordinates.
+      s._mouse_pixels_wanted = @_mouse_pixels_wanted
       s
     end
 
