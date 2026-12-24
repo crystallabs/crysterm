@@ -297,7 +297,8 @@ module Crysterm
     #   * **Button press** (`action.down?`) focuses the widget (when it is
     #     focusable and `focus_on_click?`) and emits an `Event::Click`.
     #   * **Wheel** (`action.wheel_up?`/`wheel_down?`) scrolls the widget, or its
-    #     nearest scrollable ancestor.
+    #     nearest scrollable ancestor; sideways for `wheel_left?`/`wheel_right?`
+    #     or with Shift held.
     #
     # A widget that wants to override a default can simply `accept` the
     # `Event::Mouse` in its own handler.
@@ -457,23 +458,31 @@ module Crysterm
         # A draggable widget defers its click to release (handled above).
         w.emit ::Crysterm::Event::Click unless w.draggable?
       elsif d = wheel_delta(ev)
-        scroll_under w, d, horizontal: ev.shift?
+        scroll_under w, d, horizontal: horizontal_wheel?(ev)
       end
     end
 
-    # The scroll delta a wheel report carries — `-1` for a wheel-up, `1` for a
-    # wheel-down — or `nil` when *ev* is not a wheel report at all. The single
+    # The scroll delta a wheel report carries — `-1` for a wheel-up or -left,
+    # `1` for a wheel-down or -right (see `#horizontal_wheel?` for the axis) —
+    # or `nil` when *ev* is not a wheel report at all. The single
     # spelling of both the "is this a wheel?" test and the direction→delta
     # mapping, shared by every member of the wheel-dispatch family
     # (`#dispatch_mouse`, `#wheel_focuses`, `#handle_disabled_wheel`) so they
     # cannot disagree on either.
     @[AlwaysInline]
     private def wheel_delta(ev : ::Tput::Mouse::Event) : Int32?
-      if ev.action.wheel_up?
+      if ev.action.wheel_up? || ev.action.wheel_left?
         -1
-      elsif ev.action.wheel_down?
+      elsif ev.action.wheel_down? || ev.action.wheel_right?
         1
       end
+    end
+
+    # Whether a wheel report scrolls sideways: a horizontal wheel (a tilted
+    # wheel, a sideways touchpad gesture), or a vertical one with Shift held.
+    @[AlwaysInline]
+    private def horizontal_wheel?(ev : ::Tput::Mouse::Event) : Bool
+      ev.shift? || ev.action.wheel_left? || ev.action.wheel_right?
     end
 
     # Arm a potential press-and-hold drag on *w*, recording the arming button so
@@ -509,7 +518,7 @@ module Crysterm
     # the parent up. Returns whether the wheel was consumed here.
     private def handle_disabled_wheel(w : Widget, ev : ::Tput::Mouse::Event) : Bool
       return false unless w.disabled? && (d = wheel_delta(ev))
-      w.parent.try { |p| scroll_under p, d, horizontal: ev.shift? }
+      w.parent.try { |p| scroll_under p, d, horizontal: horizontal_wheel?(ev) }
       true
     end
 
