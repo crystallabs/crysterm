@@ -493,8 +493,11 @@ module Crysterm
     # Resizes to `#size_hint`, bounded by the parent's content area — Qt's
     # `QWidget::adjustSize()`. An imperative one-shot: the resolved cells are
     # written through `#resize` into the `width`/`height` specs.
+    #
+    # The hint counts the frame; under `BoxSizing::ContentBox` the specs do not.
     def adjust_size : Nil
-      resize size_hint.bounded_to(Size.new constraint_base_width, constraint_base_height)
+      fit = size_hint.bounded_to(Size.new constraint_base_width, constraint_base_height)
+      resize Math.max(0, fit.width - box_sizing_pad_width), Math.max(0, fit.height - box_sizing_pad_height)
     end
 
     # Whether the x axis shrinks to its content: no explicit width, and at least

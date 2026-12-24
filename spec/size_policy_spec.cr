@@ -70,6 +70,18 @@ describe "adjust_size (§1.8)" do
     tall.adjust_size
     tall.height_spec.should eq 24
   end
+
+  it "counts the frame once when the specs measure the content" do
+    s = headless_screen(80, 24)
+    w = Widget::Box.new parent: s, content: "hello", width: 20, height: 5,
+      style: Style.new(border: true)
+    w.box_sizing = Widget::BoxSizing::ContentBox
+    w.adjust_size
+    w.size.should eq Size.new(7, 3)
+    w.width_spec.should eq 5
+    w.adjust_size
+    w.size.should eq Size.new(7, 3)
+  end
 end
 
 describe "Layout::Box consumes SizePolicy (§4.4)" do
