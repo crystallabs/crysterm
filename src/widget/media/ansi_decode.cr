@@ -192,7 +192,10 @@ module Crysterm
         # cell = {char, fg(0..7|nil), fg_bright, bg(0..7|nil), bg_bright, reverse}
         cells = {} of Tuple(Int32, Int32) => Tuple(Char, Int32?, Bool, Int32?, Bool, Bool)
         x = 0; y = 0; maxx = 0; maxy = 0
-        fg = nil.as(Int32?); fgb = false; bg = nil.as(Int32?); bgb = false; rev = false
+        # `fgb` is the brightness in effect: that of the color itself (*bright*,
+        # 90-97) or the one bold lends a color of the first eight.
+        fg = nil.as(Int32?); fgb = false; bright = false; bold = false
+        bg = nil.as(Int32?); bgb = false; rev = false
         sx = 0; sy = 0
         # ANSI.SYS-style autowrap width: classic BBS art omits CR/LF on full-width
         # rows and relies entirely on the terminal wrapping at the right margin.
@@ -243,14 +246,14 @@ module Crysterm
               while k < params.size
                 c = params[k]
                 case c
-                when 0        then fg = nil; bg = nil; fgb = false; bgb = false; rev = false
-                when 1        then fgb = true
+                when 0        then fg = nil; bg = nil; fgb = bright = bold = false; bgb = false; rev = false
+                when 1        then fgb = bold = true
                 when 7        then rev = true  # reverse video: swap fg/bg at raster time
                 when 27       then rev = false # reverse off
-                when 22       then fgb = false
-                when 30..37   then fg = c - 30
-                when 90..97   then fg = c - 90; fgb = true
-                when 39       then fg = nil
+                when 22       then bold = false; fgb = bright
+                when 30..37   then fg = c - 30; bright = false; fgb = bold
+                when 90..97   then fg = c - 90; fgb = bright = true
+                when 39       then fg = nil; bright = false; fgb = bold
                 when 40..47   then bg = c - 40; bgb = false # normal bg clears any prior bright bg
                 when 100..107 then bg = c - 100; bgb = true
                 when 49       then bg = nil; bgb = false
@@ -264,7 +267,7 @@ module Crysterm
                   k += consumed
                   if idx
                     if c == 38
-                      fgb = idx >= 8; fg = fgb ? idx - 8 : idx
+                      fgb = bright = idx >= 8; fg = fgb ? idx - 8 : idx
                     else
                       bgb = idx >= 8; bg = bgb ? idx - 8 : idx
                     end

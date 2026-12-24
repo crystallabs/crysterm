@@ -70,6 +70,27 @@ describe Crysterm::Widget::Media do
     end
   end
 
+  describe ".decode_ansi SGR foreground brightness" do
+    # A reversed blank is painted purely with the foreground.
+    it "ends the brightness of an aixterm 90..97 color with the next color" do
+      {"\e[91m\e[31m"   => {0xAA, 0x00, 0x00},
+       "\e[91m\e[39m"   => {0xAA, 0xAA, 0xAA},
+       "\e[91m\e[22m"   => {0xFF, 0x55, 0x55},
+       "\e[91;1;22;34m" => {0x00, 0x00, 0xAA},
+      }.each do |sgr, rgb|
+        px = png("\e[7m#{sgr} ").bmp[0][0]
+        {px.r, px.g, px.b}.should eq rgb
+      end
+    end
+
+    it "keeps bold's brightness across colors" do
+      px = png("\e[7;1;91;31m ").bmp[0][0]
+      {px.r, px.g, px.b}.should eq({0xFF, 0x55, 0x55})
+      px = png("\e[7;1;31;39m ").bmp[0][0]
+      {px.r, px.g, px.b}.should eq({0xFF, 0xFF, 0xFF})
+    end
+  end
+
   describe ".decode_ansi reverse video (SGR 7 / 27)" do
     # A space cell renders purely its background colour, so reversing it
     # surfaces the *foreground* — letting us assert the swap on the exact RGB.
