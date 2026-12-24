@@ -384,11 +384,29 @@ module Crysterm
       !@maxes.empty?
     end
 
-    # Interior extent of the rendered table for *coords*: the content origin
+    # Interior extent of the rendered table for *coords*: the box origin
     # (`xi`, `yi`) plus the content `width`/`height` reaching the right/bottom
     # insets. Destructure as `xi, yi, width, height = border_extent(coords)`.
+    #
+    # Describes the whole table, including what a scrolled ancestor hides: *coords*
+    # is clamped to the ancestor's viewport, but grid lines belong at their place
+    # in the table. Painting code clips to *coords* itself.
     protected def border_extent(coords) : Tuple(Int32, Int32, Int32, Int32)
-      {coords.xi, coords.yi, coords.width - iright, coords.height - ibottom}
+      xi = coords.xi - coords.hidden_left
+      yi = coords.yi - coords.hidden_top
+      {xi, yi, coords.xl + coords.hidden_right - xi - iright, coords.yl + coords.hidden_bottom - yi - ibottom}
+    end
+
+    # The part of `#border_extent`'s interior that may be painted, as the
+    # half-open offset ranges `{x_from, x_to, y_from, y_to}` from its origin.
+    # Leaves out what an ancestor hides and what lies left of or above the screen,
+    # where a negative index would wrap to the far end of the buffer.
+    protected def visible_interior(coords) : Tuple(Int32, Int32, Int32, Int32)
+      xi, yi, width, height = border_extent coords
+      {
+        Math.max(ileft, Math.max(coords.xi, 0) - xi), Math.min(width, coords.xl - xi),
+        Math.max(itop, Math.max(coords.yi, 0) - yi), Math.min(height, coords.yl - yi),
+      }
     end
 
     # The attribute for an internal cell-border junction: either the plain
@@ -406,18 +424,17 @@ module Crysterm
     # content-origin grid top) and `ListTable#draw_borders` (one row per item,
     # `base_row` the content origin).
     #
-    # Rows scrolled above the screen are skipped, not wrapped: `Indexable#[]?`
-    # would map a negative row to the far end of the buffer. The walk stops at
-    # the end of the buffer and, when *y_limit* is given, at the first row
-    # at/past it — a scrollable / `overflow: Hidden` ancestor lowers
-    # `coords.yl` while the buffer still holds the rows below it.
+    # Rows outside *coords* — hidden by a scrollable / `overflow: Hidden`
+    # ancestor while the buffer still holds them — are skipped, as are rows above
+    # the screen: `Indexable#[]?` would map a negative row to the far end of the
+    # buffer.
     protected def each_interior_grid_line(lines, base_row : Int32, limit : Int32,
-                                          y_limit : Int32? = nil, &) : Nil
+                                          coords, &) : Nil
       ry = 1
       while ry < limit
         row = base_row + ry
-        break if y_limit && row >= y_limit
-        if row < 0
+        break if row >= coords.yl
+        if row < 0 || row < coords.yi
           ry += 1
           next
         end
@@ -441,31 +458,25 @@ module Crysterm
     # `sum(maxes[..mi])`. It is addressed at `xi + ileft + rx` — content
     # begins at the left inset, so an `xi + rx + 1` form would assume
     # `ileft == 1` and hit the cells of a bordered+padded table one cell short
-    # of the boundaries they divide. *xi* is the line's left content origin
-    # (`coords.xi`).
+    # of the boundaries they divide. *xi* is the box's left edge.
     #
-    # Two right-edge clips, one per caller:
-    # when *width* is given, the walk stops once a boundary would fall at/past
-    # the right content edge — clipped against the *content* width (callers
-    # pass `width` as `coords.width - iright`, which still includes the left
-    # inset the boundary is painted past, so comparing bare `rx` would
-    # overshoot the content edge by `ileft` columns on a padded/bordered
-    # table). When *right_limit* is given, the walk stops at that absolute
-    # column (`Table`'s `coords.xl`). Nil for both walks every internal
-    # column.
+    # The walk stops once a boundary would fall at/past the right content edge:
+    # *width* (as `#border_extent` returns it) still includes the left inset the
+    # boundary is painted past, so comparing bare `rx` would overshoot the
+    # content edge by `ileft` columns on a padded/bordered table.
     #
-    # A boundary left of the screen (negative absolute column, table
-    # scrolled/positioned partly off the left edge) is skipped, not yielded —
-    # `Indexable#[]?` would wrap it to the row's right end.
-    protected def each_junction_cell(line, xi : Int32, start_col : Int32 = 0,
-                                     width : Int32? = nil, right_limit : Int32? = nil, &) : Nil
+    # Only boundaries within *coords* are yielded. One left of the screen
+    # (negative absolute column) is skipped too — `Indexable#[]?` would wrap it to
+    # the row's right end.
+    protected def each_junction_cell(line, xi : Int32, coords, width : Int32,
+                                     start_col : Int32 = 0, &) : Nil
       rx = 0
       (start_col...(@maxes.size - 1)).each do |mi|
         rx += @maxes[mi]
-        break if width && rx >= width - ileft
+        break if rx >= width - ileft
         ax = xi + ileft + rx
-        break if right_limit && ax >= right_limit
-        if ax >= 0 && (cell = line[ax]?)
+        break if ax >= coords.xl
+        if ax >= 0 && ax >= coords.xi && (cell = line[ax]?)
           yield cell
         end
         rx += 1
@@ -475,10 +486,10 @@ module Crysterm
     # Draws the internal `│` vertical cell separators on a single already-fetched
     # grid `line` (see `#each_junction_cell` for the walk/clip semantics). Each
     # separator uses `junction_attr` so `fill_cell_borders` shows through.
-    protected def draw_vertical_separators(line, xi : Int32, battr : Int64,
-                                           start_col : Int32 = 0, width : Int32? = nil) : Nil
+    protected def draw_vertical_separators(line, xi : Int32, battr : Int64, coords,
+                                           width : Int32, start_col : Int32 = 0) : Nil
       g_v = glyph Glyphs::Role::LineVertical
-      each_junction_cell(line, xi, start_col, width) do |cell|
+      each_junction_cell(line, xi, coords, width, start_col) do |cell|
         cell.attr = junction_attr(battr, cell.attr)
         cell.char = g_v
         cell.mark_dirty
@@ -490,15 +501,14 @@ module Crysterm
     # absent — at each internal column boundary of an edge grid *line*. The
     # shared tee-row body of `Table#draw_borders` / `ListTable#draw_borders`;
     # walk/clip semantics per `#each_junction_cell`.
-    protected def draw_edge_junctions(line, xi : Int32, battr : Int64, top : Bool,
-                                      start_col : Int32 = 0, width : Int32? = nil,
-                                      right_limit : Int32? = nil) : Nil
+    protected def draw_edge_junctions(line, xi : Int32, battr : Int64, coords,
+                                      width : Int32, top : Bool, start_col : Int32 = 0) : Nil
       border = style.border_view
       tier = glyph_tier
       g_v = Glyphs[Glyphs::Role::LineVertical, tier]
       g_tee = Glyphs[top ? Glyphs::Role::JunctionTeeTop : Glyphs::Role::JunctionTeeBottom, tier]
       visible = top ? border.top > 0 : border.bottom > 0
-      each_junction_cell(line, xi, start_col, width, right_limit) do |cell|
+      each_junction_cell(line, xi, coords, width, start_col) do |cell|
         cell.attr = battr
         cell.char = visible ? g_tee : g_v
         cell.mark_dirty

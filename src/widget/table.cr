@@ -289,7 +289,8 @@ module Crysterm
       # Applies header/cell attributes to the rendered text cells.
       private def recolor_cells(coords)
         lines = window.cell_rows
-        xi, yi, width, height = border_extent coords
+        xi, yi, _width, _height = border_extent coords
+        x_from, x_to, y_from, y_to = visible_interior coords
 
         dattr = @dattr_memo.fetch(style)
         hattr = @hattr_memo.fetch(style.header)
@@ -307,12 +308,8 @@ module Crysterm
 
         # Apply header/cell attributes to text cells that still hold the default
         # attribute, so explicit tags inside cells are preserved.
-        #
-        # Walks are clamped to the screen: a table positioned partly off the
-        # top/left edge has negative `yi`/`xi`, and `Indexable#[]?` wraps negative
-        # indices, recoloring cells at the far end of the buffer.
-        y = Math.max(itop, -yi)
-        while y < height
+        y = y_from
+        while y < y_to
           if line = lines[yi + y]?
             # Each table row occupies two grid rows (text + separator); row index
             # is `(y - itop) // 2`, with index 0 the header. Body rows 2, 4, …
@@ -330,8 +327,8 @@ module Crysterm
             # CSS cell overrides only exist on styled rows; skip the per-cell
             # `col_map`/`css_cell_style` lookups for every other row.
             row_map = col_map.try { |cm| styled_row?(row_index) ? cm : nil }
-            x = Math.max(ileft, -xi)
-            while x < width
+            x = x_from
+            while x < x_to
               if cell = line[xi + x]?
                 if cell.attr == dattr
                   cell_style = if rm = row_map
@@ -359,7 +356,7 @@ module Crysterm
       # padded cell text. The outer `┬`/`┴` rows stay pinned to the actual
       # top/bottom border rows.
       private def grid_top(coords) : Int32
-        coords.yi + itop - 1
+        border_extent(coords)[1] + itop - 1
       end
 
       # Draws the border junctions row by row: the outer `┬`/`┴` rows on the box
@@ -367,7 +364,7 @@ module Crysterm
       # spans two grid rows).
       private def draw_junction_rows(coords)
         lines = window.cell_rows
-        xi, yi, _width, _height = border_extent coords
+        xi, yi, width, height = border_extent coords
         border = style.border_view
         battr = gridline_attr
         hattr = @hattr_memo.fetch(style.header)
@@ -375,10 +372,6 @@ module Crysterm
         g_cross = glyph Glyphs::Role::JunctionCross
         ytop = grid_top coords
         rows_n = @rows.size
-        # Column boundaries past the interior belong to columns an explicit
-        # `width:` clips; stamping them would overwrite the right inset.
-        inner_xl = coords.xl - iright
-
         ry = 0
         while ry <= rows_n * 2
           bottom = (ry // 2) == rows_n
@@ -386,7 +379,7 @@ module Crysterm
             if ry == 0
               yi + border.top - 1
             elsif bottom
-              coords.yl - border.bottom
+              yi + height + ibottom - border.bottom
             else
               ytop + ry
             end
@@ -397,9 +390,10 @@ module Crysterm
           break if row >= coords.yl
 
           # With no top border the `ry == 0` junction row computes to `yi - 1`, one
-          # row above the widget. A row scrolled above the screen is skipped too:
-          # `lines[...]?` wraps negative indices to the far end of the buffer.
-          if (ry == 0 && border.top == 0) || row < 0
+          # row above the widget. A row an ancestor hides is skipped, and so is
+          # one above the screen: `lines[...]?` wraps negative indices to the far
+          # end of the buffer.
+          if (ry == 0 && border.top == 0) || row < 0 || row < coords.yi
             ry += 2
             next
           end
@@ -409,20 +403,18 @@ module Crysterm
 
           internal = ry != 0 && !bottom
 
-          draw_junction_row_ends line, xi, battr, internal: internal, right_limit: coords.xl
+          draw_junction_row_ends line, xi, battr, coords, width, internal: internal
 
           # Center junctions between adjacent columns — the shared boundary
-          # walk (`TableLayout`), clipped at the visible right edge; columns
-          # left of the screen are skipped, not stamped wrapped at the
-          # buffer's right end.
+          # walk (`TableLayout`).
           if internal
-            each_junction_cell(line, xi, right_limit: inner_xl) do |jcell|
+            each_junction_cell(line, xi, coords, width) do |jcell|
               jcell.attr = junction_attr(battr, ry <= 2 ? hattr : cattr)
               jcell.char = g_cross
               jcell.mark_dirty
             end
           else
-            draw_edge_junctions line, xi, battr, top: ry == 0, right_limit: inner_xl
+            draw_edge_junctions line, xi, battr, coords, width, top: ry == 0
           end
 
           ry += 2
@@ -435,14 +427,15 @@ module Crysterm
       # the spare column with `├`/`┤` on the borders themselves; a naive
       # `xi + rx_last - 1` would leave a stray char short of the right one.
       # Content begins at the left inset `ileft`, not a hardcoded one column.
-      private def draw_junction_row_ends(line, xi : Int32, battr : Int64, internal : Bool, right_limit : Int32) : Nil
+      private def draw_junction_row_ends(line, xi : Int32, battr : Int64, coords, width : Int32, internal : Bool) : Nil
+        visible = Math.max(coords.xi, 0)...coords.xl
         border = style.border_view
         tier = glyph_tier
         g_h = Glyphs[Glyphs::Role::LineHorizontal, tier]
 
         # The left end is handled independently of the right one, so a
         # single-column table gets both.
-        if xi >= 0 && (cell = line[xi]?)
+        if visible.includes?(xi) && (cell = line[xi]?)
           cell.attr = battr
           if internal
             cell.char = border.left > 0 ? Glyphs[Glyphs::Role::JunctionTeeLeft, tier] : g_h
@@ -454,23 +447,24 @@ module Crysterm
         # (`sum(@maxes) + last` — the column contents plus the one-column
         # separators between them; see `#row_width`).
         edge = xi + ileft + row_width - 1
-        if edge >= right_limit - iright
+        if edge >= xi + width
           # The row runs past the interior (an explicit `width:` narrower than
           # the columns): it is clipped there, and the rule ends on the box's
-          # own right border — when that border is the visible right edge, not
-          # where an ancestor clips the box.
-          bx = right_limit - 1
-          if internal && !@content_sized && border.right > 0 && right_limit == xi + awidth &&
-             bx >= 0 && (cell = line[bx]?)
+          # own right border.
+          bx = xi + awidth - 1
+          if internal && !@content_sized && border.right > 0 &&
+             visible.includes?(bx) && (cell = line[bx]?)
             cell.attr = battr
             cell.char = Glyphs[Glyphs::Role::JunctionTeeRight, tier]
             cell.mark_dirty
           end
-        elsif edge >= 0 && (cell = line[edge]?)
-          cell.attr = battr
-          cell.char = g_h if internal
-          cell.mark_dirty
-          if internal && 0 <= edge + 1 < right_limit && (border_cell = line[edge + 1]?)
+        else
+          if visible.includes?(edge) && (cell = line[edge]?)
+            cell.attr = battr
+            cell.char = g_h if internal
+            cell.mark_dirty
+          end
+          if internal && visible.includes?(edge + 1) && (border_cell = line[edge + 1]?)
             border_cell.attr = battr
             border_cell.char = border.right > 0 ? Glyphs[Glyphs::Role::JunctionTeeRight, tier] : g_h
             border_cell.mark_dirty
@@ -486,11 +480,11 @@ module Crysterm
         xi, _yi, width, _height = border_extent coords
         battr = gridline_attr
 
-        each_interior_grid_line(lines, grid_top(coords), @rows.size * 2, coords.yl) do |line, ry|
+        each_interior_grid_line(lines, grid_top(coords), @rows.size * 2, coords) do |line, ry|
           if ry.odd?
-            draw_vertical_separators line, xi, battr, width: width
+            draw_vertical_separators line, xi, battr, coords, width
           else
-            draw_horizontal_rule line, xi, battr, right_limit: coords.xl - iright
+            draw_horizontal_rule line, xi, battr, coords, width
           end
         end
       end
@@ -498,14 +492,16 @@ module Crysterm
       # Horizontal `─` fill across each column's content cells on one grid
       # *line*, starting at the left content inset `ileft`, not a hardcoded
       # column 1.
-      private def draw_horizontal_rule(line, xi : Int32, battr : Int64, right_limit : Int32) : Nil
+      private def draw_horizontal_rule(line, xi : Int32, battr : Int64, coords, width : Int32) : Nil
         g_h = glyph Glyphs::Role::LineHorizontal
+        left_limit = Math.max(coords.xi, 0)
+        right_limit = Math.min(xi + width, coords.xl)
         rx = ileft
         @maxes.each do |max|
           max.times do
             break unless line[xi + rx + 1]?
             break if (xi + rx) >= right_limit
-            if (xi + rx) >= 0 && (cell = line[xi + rx]?)
+            if (xi + rx) >= left_limit && (cell = line[xi + rx]?)
               cell.attr = junction_attr(battr, cell.attr)
               cell.char = g_h
               cell.mark_dirty

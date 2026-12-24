@@ -671,7 +671,8 @@ module Crysterm
         return if cells.nil? || cells.empty?
 
         lines = window.cell_rows
-        xi, yi, width, height = border_extent coords
+        xi, yi, _width, _height = border_extent coords
+        x_from, x_to, y_from, y_to = visible_interior coords
 
         # Map visible x → actual column index, starting from the first visible
         # column so per-cell CSS recolors correctly when scrolled right.
@@ -683,8 +684,8 @@ module Crysterm
         # every body row is skipped wholesale.
         refresh_styled_rows
 
-        y = itop
-        while y < height
+        y = y_from
+        while y < y_to
           # `@css_cells`/`@styled_rows` are keyed by *data-row* index (into
           # `#rows`, row 0 == header), but the body scrolls by `@child_base`, so
           # screen row `r >= 1` shows data row `r + @child_base`. Screen row 0 is
@@ -693,8 +694,8 @@ module Crysterm
           screen_row = y - itop
           row = screen_row == 0 ? 0 : screen_row + @child_base
           if styled_row?(row) && (line = lines[yi + y]?)
-            x = ileft
-            while x < width
+            x = x_from
+            while x < x_to
               col = col_map[x]?
               cell_style = col ? css_cell_style(row, col) : nil
               if cell_style && (cell = line[xi + x]?)
@@ -730,20 +731,21 @@ module Crysterm
           # Junction rows only exist on an actual border row: with no top border
           # `ry == 0` is the header text row, and with no bottom border
           # `ry == height` is `yl - ibottom == yl` — one row BELOW the widget.
-          # A negative row (widget partly above the screen) is skipped too:
-          # `lines[...]?` wraps negative indices to the far end of the buffer.
-          next if row < 0 || (ry == 0 && border.top == 0) || (ry == height && border.bottom == 0)
+          # A row an ancestor hides is skipped too, and so is a negative one (widget
+          # partly above the screen): `lines[...]?` wraps negative indices to the
+          # far end of the buffer.
+          next if row < 0 || row < coords.yi || row >= coords.yl
+          next if (ry == 0 && border.top == 0) || (ry == height && border.bottom == 0)
           line = lines[row]?
           next unless line
 
-          draw_edge_junctions line, xi, battr, top: ry == 0,
-            start_col: @first_col, width: width
+          draw_edge_junctions line, xi, battr, coords, width, top: ry == 0, start_col: @first_col
         end
 
         # Internal vertical separators, over the shared interior row walk
         # (`TableLayout#each_interior_grid_line`).
-        each_interior_grid_line(lines, yi, height) do |line|
-          draw_vertical_separators line, xi, battr, start_col: @first_col, width: width
+        each_interior_grid_line(lines, yi, height, coords) do |line|
+          draw_vertical_separators line, xi, battr, coords, width, start_col: @first_col
         end
       end
     end
