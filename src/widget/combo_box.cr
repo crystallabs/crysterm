@@ -538,12 +538,15 @@ module Crysterm
         end
       end
 
-      # Refreshes the open popup's rows after the filter changes, re-fitting its
-      # height to the new match count.
+      # Refreshes the open popup's rows after the filter or the options change,
+      # re-fitting its height to the new match count. An editable combo's
+      # highlight goes to the top of the freshly filtered list; a non-editable
+      # one keeps the highlighted option (`Mixin::ItemView#items=`), which Enter
+      # commits.
       private def refresh_popup
         if @open && (pop = @popup)
           pop.items = @filtered
-          pop.current_index = 0
+          pop.current_index = 0 if editable?
           position_popup pop
         end
       end
