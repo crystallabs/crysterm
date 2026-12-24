@@ -152,9 +152,11 @@ module Crysterm
     # added around it, and the widget simply becomes three rows tall with a
     # complete border.
     #
-    # Only an explicitly sized axis is affected: an `auto` (`nil`) size fills its
-    # slot and a `#shrink_to_fit?` size is derived from content that is already
-    # measured inside the insets, so on both the distinction has nothing to act on.
+    # Only an axis the widget sizes itself, by a `#width`/`#height`, is
+    # affected. A size its layout assigns is the slot the whole box goes in, an
+    # `auto` (`nil`) size fills its slot, and a `#shrink_to_fit?` size is derived
+    # from content that is already measured inside the insets, so on those the
+    # distinction has nothing to act on.
     getter box_sizing : BoxSizing = BoxSizing::BorderBox
 
     # :ditto: — folds the write into the CSS geometry snapshot.
@@ -341,8 +343,9 @@ module Crysterm
     # size (`@layout_width`/`@layout_height`), else the user's spec. The size
     # half of the substitution point described at `eff_left`
     # (widget_position.cr); a layout-assigned size then flows through the
-    # `Int32` arm below exactly as the engine-written specs used to —
-    # `min-*`/`max-*` clamps and `box_sizing` padding included.
+    # `Int32` arm below, `min-*`/`max-*` clamps included. It is the whole
+    # box's extent whatever `#box_sizing` says: that is about the widget's own
+    # specs, while a slot measures the frame in.
     {% for dim in %w[width height] %}
       @[AlwaysInline]
       protected def eff_{{ dim.id }}
@@ -437,7 +440,12 @@ module Crysterm
         # Every `Dim`/`String` returned above and every `nil` in the branch above
         # it, so only an `Int32` reaches here; the `as` states that for the return
         # type.
-        clamp_a{{ axis[:dim].id }}({{ axis[:dim].id }}.as(Int32), rendered) + box_sizing_pad_{{ axis[:dim].id }}
+        extent = {{ axis[:dim].id }}.as(Int32)
+        pad = box_sizing_pad_{{ axis[:dim].id }}
+        # `min-*`/`max-*` measure the box the widget's specs do, so a
+        # layout-assigned extent is clamped less its frame.
+        extent -= pad if pad > 0 && @layout_{{ axis[:dim].id }}
+        clamp_a{{ axis[:dim].id }}(extent, rendered) + pad
       end
     {% end %}
 

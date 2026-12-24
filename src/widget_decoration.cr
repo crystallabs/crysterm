@@ -63,14 +63,17 @@ module Crysterm
     # Whether *edges* (an axis' two border widths) exceed the box they'd be
     # drawn in, i.e. whether that axis' border collapses this frame.
     #
-    # Gated on `BoxSizing::BorderBox`, which is what makes consulting the size
-    # here safe: under `ContentBox` the frame is *added* to the declared extent,
-    # so it fits by construction — and `#awidth`/`#aheight` would ask us back
-    # for the insets to add (`box_sizing_pad_width`), which is the one path that
-    # would recurse. Under `BorderBox` that padding short-circuits to 0 without
-    # reading any inset, so the size resolves without re-entering.
+    # Consulting `#awidth`/`#aheight` is safe only under `BoxSizing::BorderBox`:
+    # under `ContentBox` they ask us back for the insets (`box_sizing_pad_width`)
+    # and would recurse. There the frame is *added* to the declared extent and to
+    # a minimum one, so it fits by construction; only an extent the layout
+    # assigned, which holds the frame too, can be too small for it.
     private def border_fits_axis?(edges : Int32, vertical : Bool) : Bool
-      return false unless @box_sizing.border_box?
+      if @box_sizing.content_box?
+        return false if vertical ? @min_height : @min_width
+        assigned = vertical ? @layout_height : @layout_width
+        return !assigned.nil? && assigned < edges
+      end
       (vertical ? aheight : awidth) < edges
     end
 
