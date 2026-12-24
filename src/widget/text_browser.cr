@@ -67,13 +67,13 @@ module Crysterm
         # Pointer activation: a click on an anchor — the second of a double
         # click under `#double_click_links?` — follows it, when links are
         # enabled. Not `#accept`ed, so click-to-focus
-        # still works. `text_hit?` must gate first: `position_at` *clamps*
+        # still works. `text_hit_x` must gate first: `position_at` *clamps*
         # and `anchor_at` resolves a line-end position to the preceding
         # char's format, so without the exact hit-test a click on empty space
         # would activate a trailing link.
         on(Crysterm::Event::Mouse) do |e|
           if e.action.down? && links_enabled? && (window?.try(&.click_count) || 1) == (@double_click_links ? 2 : 1)
-            if text_hit?(e.x, e.y) && (url = anchor_at(position_at(e.x, e.y)))
+            if (x = text_hit_x(e.x, e.y)) && (url = anchor_at(position_at(x, e.y)))
               # A double click is also the text's word selection, which ran
               # first and was reported; the click was the link's, so the
               # selection goes, and that is reported too.
@@ -294,31 +294,35 @@ module Crysterm
         super
       end
 
-      # Whether the absolute screen point (*x*, *y*) lands exactly on a
-      # display row's text — `#position_at`'s coordinate math but *without* its
-      # clamping: a click below the last display row, on a margin row, left of
-      # the text, or at/past the row's text end is a miss.
-      private def text_hit?(x : Int32, y : Int32) : Bool
+      # The screen column of the character drawn at the absolute screen point
+      # (*x*, *y*) — its first one, for a wide character hit on its second
+      # cell, which `#position_at` rounds to the position after it — or nil
+      # when the point is not exactly on a display row's text. `#position_at`'s
+      # coordinate math but *without* its clamping: a click below the last
+      # display row, on a margin row, left of the text, or at/past the row's
+      # text end is a miss.
+      private def text_hit_x(x : Int32, y : Int32) : Int32?
         lpos = coords
-        return false unless lpos
+        return unless lpos
 
         max_line = max_content_row(lpos)
         row = y - lpos.yi - itop
-        return false if row < 0 || row > max_line
+        return if row < 0 || row > max_line
 
         # The clip-aware row origin, as `#position_at` maps the row.
         rl = row + lpos.base
-        return false if rl < 0 || rl >= @wrapped_lines.size
-        return false if @row_meta[rl]?.try(&.margin)
+        return if rl < 0 || rl >= @wrapped_lines.size
+        return if @row_meta[rl]?.try(&.margin)
 
         col = x - lpos.xi - ileft - row_text_x_offset(rl)
-        return false if col < 0
+        return if col < 0
 
         # `@wrapped_lines[rl]` is the painted row text (already tab-expanded, and in
         # non-wrap mode already horizontally sliced to the viewport), so its
         # display width is exactly the painted run the click must fall inside.
         text = @wrapped_lines[rl]? || ""
-        col < str_width(text)
+        return unless col < str_width(text)
+        x - col + str_width(head_within(text, col))
       end
 
       # The URL under document position *pos*, or nil. Resolved block-local,
