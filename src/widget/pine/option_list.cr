@@ -315,10 +315,10 @@ module Crysterm
             commit_edit
           when ::Tput::Key::Escape
             cancel_edit
-          when ::Tput::Key::Backspace
+          when ::Tput::Key::Backspace, ::Tput::Key::CtrlH
             buf = @edit_buffer
             if buf && !buf.empty?
-              @edit_buffer = buf[0...-1]
+              @edit_buffer = chop_grapheme(buf)
               refresh_editing_row
             end
           else

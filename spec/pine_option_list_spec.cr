@@ -114,4 +114,17 @@ describe "Pine::OptionList" do
     ol.value("line-wrap").should eq "true"
     ol.value("nope").should be_nil
   end
+
+  it "erases with ^H as with Backspace while editing, a whole cluster at a time" do
+    s = headless_screen(80, 24)
+    ol = Crysterm::Widget::Pine::OptionList.new pol_options, parent: s
+    ol.current_index = 1
+    ol.activate
+    press ol, 'e'
+    press ol, '\u0301'
+    ol.handle_key_press Crysterm::Event::KeyPress.new('\b', Tput::Key::CtrlH)
+    ol.handle_key_press Crysterm::Event::KeyPress.new('\0', Tput::Key::Backspace)
+    ol.commit_edit
+    ol.value("signature").should eq "h"
+  end
 end
