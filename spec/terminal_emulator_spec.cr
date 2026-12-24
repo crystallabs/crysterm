@@ -440,6 +440,16 @@ describe Crysterm::TerminalEmulator do
     end
   end
 
+  it "grows with default-rendition blanks, whatever background is in use" do
+    em = emu(4, 2)
+    em.feed "ab\e[?1049h\e[41m"
+    em.resize 6, 3
+    em.lines.each &.each { |cell| cell.attr.should eq EMU_DFL if cell.char == ' ' }
+    em.feed "\e[?1049l"
+    em.lines.size.should eq 3
+    em.lines.each &.each(&.attr.should(eq(EMU_DFL)))
+  end
+
   describe "insert / delete lines (IL / DL)" do
     it "inserts blank lines at the cursor, pushing the rest down" do
       em = emu(4, 4)

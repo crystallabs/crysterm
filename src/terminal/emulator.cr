@@ -269,9 +269,8 @@ module Crysterm
       Cell.new(erase_attr, ' ')
     end
 
-    private def blank_line : Array(Cell)
-      ea = erase_attr
-      Array(Cell).new(@cols) { Cell.new(ea, ' ') }
+    private def blank_line(attr : Int64 = erase_attr) : Array(Cell)
+      Array(Cell).new(@cols) { Cell.new(attr, ' ') }
     end
 
     # A fresh page of `@rows` blank lines at the current width/erase attr.
@@ -322,7 +321,7 @@ module Crysterm
     private def fit_viewport(grid : Array(Array(Cell)), base : Int32, rows : Int32, cursor_y : Int32) : Int32
       screen_lines = grid.size - base
       if screen_lines < rows
-        (rows - screen_lines).times { grid << blank_line }
+        (rows - screen_lines).times { grid << blank_line(@default_attr) }
         return 0
       end
       excess = screen_lines - rows
@@ -363,6 +362,9 @@ module Crysterm
     # ones below the cursor first; when the cursor would still fall outside,
     # lines leave from the top instead — into the scrollback on the main
     # page — so the cursor line and what is above it stay in view, as in xterm.
+    # The blanks added have the default rendition, not the background the child
+    # happens to be writing with (which, on the alternate page, is not even
+    # that of the parked main page).
     def resize(cols : Int32, rows : Int32) : Nil
       cols = 1 if cols < 1
       rows = 1 if rows < 1
@@ -371,14 +373,14 @@ module Crysterm
       @cols = cols
       @rows = rows
 
-      ea = erase_attr
+      blank = Cell.new(@default_attr, ' ')
       # Adjust the live grid and, when on the alt page, the parked main buffer
       # too — otherwise restoring it after a resize would yield ragged rows.
       ({@lines, @main_lines}).each do |grid|
         next unless grid
         grid.each do |line|
           if line.size < cols
-            (cols - line.size).times { line.push Cell.new(ea, ' ') }
+            (cols - line.size).times { line.push blank }
           elsif line.size > cols
             line.pop(line.size - cols)
             # A wide-glyph pair straddling the new boundary loses only its
@@ -387,7 +389,7 @@ module Crysterm
             # CONTINUATION" invariant. Repair it here (no-op unless the last cell
             # is a clipped lead); applies to both grids since the loop iterates
             # `@lines` and `@main_lines`.
-            blank_clipped_lead_at_end line
+            blank_clipped_lead_at_end line, blank
           end
         end
       end

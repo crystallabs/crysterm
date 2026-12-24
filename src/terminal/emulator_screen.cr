@@ -485,11 +485,11 @@ module Crysterm
     # "every wide lead is followed by its CONTINUATION" invariant, so a wide
     # lead in the last cell without one can only be a clipped pair. Shared by
     # `#insert_chars` and the IRM branch of `#print_char`.
-    private def blank_clipped_lead_at_end(line : Array(Cell)) : Nil
+    private def blank_clipped_lead_at_end(line : Array(Cell), blank : Cell = blank_cell) : Nil
       last = line.size - 1
       cell = line[last]
       if cell.char != CONTINUATION && ::Crysterm::Unicode.width(cell.char) == 2
-        line[last] = blank_cell
+        line[last] = blank
       end
     end
 
