@@ -255,4 +255,18 @@ describe Crysterm::Widget::Chat::Input do
     s.repaint
     row_text(s, 1).should contain "Two"
   end
+
+  it "reports the newline an escaped Enter makes as an edit and a caret event" do
+    s = headless_screen(60, 20)
+    w = new_input s
+    type_str w, "a\\"
+    changed = [] of String
+    edited = [] of String
+    w.on(Crysterm::Event::TextChanged) { |e| changed << e.value }
+    w.on(Crysterm::Event::TextEdited) { |e| edited << e.value }
+    press_enter w
+    w.value.should eq "a\n"
+    changed.should eq ["a\n"]
+    edited.should eq ["a\n"]
+  end
 end

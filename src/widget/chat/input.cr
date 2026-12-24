@@ -139,14 +139,15 @@ module Crysterm
         # `\` + Enter: consume the backslash and insert the newline it escaped,
         # as one undo step.
         private def escape_newline : Nil
+          kill_ring.interrupt if Crysterm::Config.input_readline_keys
+          clear_selection
           buf_edit_group do
             buf_delete(@cursor_pos - 1, @cursor_pos)
             @cursor_pos -= 1
             insert_at_cursor "\n"
           end
-          ensure_cursor_visible
-          emit Crysterm::Event::TextChanged, value if text_change_observed?
-          update!
+          emit_text_changed
+          settle_caret
         end
 
         # Whether no newline precedes the caret (caret on the buffer's first
