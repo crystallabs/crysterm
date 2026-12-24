@@ -223,6 +223,22 @@ module Crysterm
        light.shadow_side?(Side::Bottom) ? 1 : 0}
     end
 
+    # How far the shadow paints past its box on each side under *light*:
+    # `{left, top, right, bottom}`. `#resolved_sides`, plus the one cell each
+    # band of an auto shadow spills past its free ends under a `Spot` light.
+    def painted_extents(light : Light) : {Int32, Int32, Int32, Int32}
+      l, t, r, b = resolved_sides light
+      if auto_sides? && light.kind.spot?
+        spill_v = l > 0 || r > 0 ? 1 : 0
+        spill_h = t > 0 || b > 0 ? 1 : 0
+        l = Math.max l, spill_h
+        r = Math.max r, spill_h
+        t = Math.max t, spill_v
+        b = Math.max b, spill_v
+      end
+      {l, t, r, b}
+    end
+
     def initialize(
       left : Int32? = nil,
       top : Int32? = nil,

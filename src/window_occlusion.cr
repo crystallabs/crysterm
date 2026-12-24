@@ -93,14 +93,7 @@ module Crysterm
     # The cells *el* paints at *lp*: its rectangle grown by its shadow's
     # extents, as the damage engine counts it (`#damage_widget_rect`).
     private def occluding_rect(el : Widget, lp : RenderedGeometry) : Rectangle
-      xi, xl, yi, yl = lp.xi, lp.xl, lp.yi, lp.yl
-      s = el.style.shadow_view
-      if s.any?
-        xi -= s.left
-        xl += s.right
-        yi -= s.top
-        yl += s.bottom
-      end
+      xi, xl, yi, yl = with_shadow_band el, lp
       Rectangle.of_edges xi, yi, xl, yl
     end
   end

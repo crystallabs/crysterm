@@ -875,18 +875,18 @@ module Crysterm
       lp = w.lpos
       return unless lp
       return if lp.xl <= lp.xi || lp.yl <= lp.yi
-      xi = lp.xi
-      xl = lp.xl
-      yi = lp.yi
-      yl = lp.yl
-      s = w.style.shadow_view
-      if s.any?
-        xi -= s.left
-        xl += s.right
-        yi -= s.top
-        yl += s.bottom
-      end
-      {xi, xl, yi, yl}
+      with_shadow_band w, lp
+    end
+
+    # *w*'s rectangle *lp* grown by the band its shadow paints around it, as a
+    # half-open `{xi, xl, yi, yl}`. The band follows the light in effect
+    # (`Shadow#painted_extents`), as the render's own does.
+    private def with_shadow_band(w : Widget, lp : RenderedGeometry) : Tuple(Int32, Int32, Int32, Int32)
+      style = w.style
+      s = style.shadow_view
+      return {lp.xi, lp.xl, lp.yi, lp.yl} unless s.any?
+      l, t, r, b = s.painted_extents w.effective_light(style)
+      {lp.xi - l, lp.xl + r, lp.yi - t, lp.yl + b}
     end
 
     # Changed-rectangle count up to which changed-vs-changed overlap is tested
