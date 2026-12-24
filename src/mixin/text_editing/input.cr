@@ -223,7 +223,10 @@ module Crysterm
             # With nothing selected there is nothing to copy, and the key goes
             # on to the application, which may give it a meaning of its own
             # (an action with the `Ctrl+C` shortcut copying the current line).
-            edited = copy_selection
+            # A selection keeps the key here even in a masked field, which
+            # copies none of it (`#text_copyable?`).
+            copy_selection
+            edited = selection?
           elsif clipboard && !read_only? && k == Tput::Key::CtrlX # cut selection
             if copy_selection
               delete_selection

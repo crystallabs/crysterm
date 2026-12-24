@@ -253,7 +253,13 @@ module Crysterm
       private def kill_range(lo : Int32, hi : Int32, prepend : Bool) : Bool
         return false unless lo < hi
         @goal_col = nil
-        kill_ring.kill buf_slice(lo, hi), prepend: prepend
+        if text_copyable?
+          kill_ring.kill buf_slice(lo, hi), prepend: prepend
+        else
+          # The next kill starts an entry of its own rather than joining the
+          # one before this.
+          kill_ring.interrupt
+        end
         buf_delete(lo, hi)
         clear_selection
         true
@@ -310,11 +316,18 @@ module Crysterm
         (window?.try(&.application) || Crysterm::Application.global).clipboard
       end
 
+      # Whether the text may leave the widget, for the clipboard or the kill
+      # ring: not out of a field that masks it (`Widget::LineEdit`).
+      private def text_copyable? : Bool
+        true
+      end
+
       # Copies the current selection to the clipboard (mirror + terminal). Returns
       # whether there was a selection, so `Ctrl-X` only deletes when something was
       # actually cut. Routed through the buffer protocol so a rich buffer carries
       # formats alongside the plain text.
       private def copy_selection : Bool
+        return false unless text_copyable?
         return false unless r = selection_range
         buf_copy_to_clipboard(text_clipboard, r.begin, r.end, window?)
         true

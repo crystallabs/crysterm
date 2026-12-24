@@ -48,6 +48,14 @@ module Crysterm
         @echo_mode
       end
 
+      # Only a field in `Normal` echo mode lets its text be copied, cut or
+      # killed into the kill ring, as Qt's `QLineEdit#copy` copies in that mode
+      # alone: a masked secret stays in the field, even while
+      # `PasswordEchoOnEdit` shows it.
+      private def text_copyable? : Bool
+        @echo_mode.normal?
+      end
+
       # Mask character shown for each hidden character in the `Password` echo
       # modes (Qt's `lineedit-password-character`). Defaults to `*`.
       getter password_character : Char = '*'
