@@ -60,14 +60,17 @@ module Crysterm
         done = @_done
         # Change detection without serializing the whole document twice per key
         # (`buf_text` is O(document) for the rich adapter). With no selection at
-        # the start, every content-changing edit here also changes the size, so a
-        # size snapshot suffices. A size-preserving change is only possible by
-        # replacing a selection, so the pre-edit text is captured just in that
-        # case — and only for a key that can edit: a movement key (which is
-        # what extends or collapses a selection) never changes the text, so it
-        # is taken below, once the key is known not to be one.
+        # the start, an edit here changes the size, so a size snapshot suffices
+        # — except for the two edits that note themselves in `same_size_edit`:
+        # a character overwritten, and a line wrapped where the break takes as
+        # many spaces out as the keystroke and the break put in. Replacing a
+        # selection may preserve the size too, so the pre-edit text is captured
+        # in that case — and only for a key that can edit: a movement key
+        # (which is what extends or collapses a selection) never changes the
+        # text, so it is taken below, once the key is known not to be one.
         before_size = buf_size
         before = nil
+        same_size_edit = false
         also_check_char = false
         # Emacs/readline editing keys (gated by config). `killed` records whether
         # this keystroke was a kill, so consecutive kills accumulate in the ring
@@ -292,14 +295,15 @@ module Crysterm
             # over a selection (replaced as one unit, like insert mode), at a
             # line end, or for a typed line break — those insert. Replacing
             # keeps the size, so `max_length` is only measured on an insert.
-            overwrite = overwrite_mode? && !selection? && c != '\n'
+            overwrite = overwrite_mode? && !selection? && c != '\n' && overwrite_target?
+            same_size_edit = overwrite
             if hard_wrap_pending?(c)
               # A character that takes the line past the wrap column: the
               # keystroke and the wrap it causes are one undo step, as in
               # Kate (`#hard_wrap_column`).
               buf_edit_group do
                 type_char c, overwrite
-                hard_wrap_caret_line
+                same_size_edit = true if hard_wrap_caret_line
               end
             else
               type_char c, overwrite
@@ -314,9 +318,9 @@ module Crysterm
           # A selection was present: a same-size replacement is possible, so
           # compare the full text (both endpoints already needed the serialize).
           update! if report_text_change(before)
-        elsif buf_size != before_size
-          # No starting selection: a size change is the only way the text changed,
-          # so an unchanged size means unchanged text — no serialization at all.
+        elsif same_size_edit || buf_size != before_size
+          # No starting selection: any other edit shows in the size, so an
+          # unchanged size means unchanged text — no serialization at all.
           # Serializing for the payload waits for a listener to read it.
           emit_text_changed
           update!
@@ -336,12 +340,12 @@ module Crysterm
         e.accept if handled
       end
 
-      # Types *c* at the caret, replacing the selection; in overwrite mode
-      # (*overwrite*) over the character under the caret, the pair one undo
-      # step. A full field (`max_length`) takes nothing.
+      # Types *c* at the caret, replacing the selection; with *overwrite*
+      # over the character under the caret, the pair one undo step. A full
+      # field (`max_length`) takes nothing.
       private def type_char(c : Char, overwrite : Bool) : Nil
         edit_replacing_selection do
-          if overwrite && overwrite_target?
+          if overwrite
             buf_edit_group do
               @goal_col = nil
               buf_delete(@cursor_pos, @cursor_pos + cursor_next_width)

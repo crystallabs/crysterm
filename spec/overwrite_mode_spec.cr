@@ -112,4 +112,24 @@ describe "overwrite mode" do
     te._listener press(Tput::Key::Insert)
     te.overwrite_mode?.should be_false
   end
+
+  {% for kind in [Widget::PlainTextEdit, Widget::TextEdit, Widget::LineEdit] %}
+    it "reports and shows a character overwritten in a {{ kind }}, the size unchanged" do
+      s = headless_screen(20, 3)
+      te = {{ kind }}.new parent: s, left: 0, top: 0, width: 20, height: 1
+      te.value = "abcd"
+      te.overwrite_mode = true
+      te.cursor_pos = 1
+      s.repaint
+      changed = [] of String
+      edited = [] of String
+      te.on(Event::TextChanged) { |e| changed << e.value }
+      te.on(Event::TextEdited) { |e| edited << e.value }
+      te._listener kp('X')
+      changed.should eq ["aXcd"]
+      edited.should eq ["aXcd"]
+      s.repaint
+      row_text(s, 0).should start_with "aXcd"
+    end
+  {% end %}
 end

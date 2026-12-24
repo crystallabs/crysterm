@@ -104,4 +104,15 @@ describe "Mixin::TextEditing#hard_wrap_column" do
     type pte, "e"
     pte.value.should eq "one\ntwo -three"
   end
+
+  it "reports a wrap whose break takes out as many spaces as were put in" do
+    s = headless_screen(80, 24)
+    pte = new_pte s, "aaa  ", column: 5
+    pte.cursor_pos = 5
+    changed = [] of String
+    pte.on(Crysterm::Event::TextChanged) { |e| changed << e.value }
+    type pte, "b"
+    pte.value.should eq "aaa\nb"
+    changed.should eq ["aaa\nb"]
+  end
 end
