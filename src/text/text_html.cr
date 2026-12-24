@@ -1073,11 +1073,14 @@ module Crysterm
         false
       end
 
-      # The `<input type="checkbox">` directly inside *li*, if any.
+      # The `<input type="checkbox">` directly inside *li*, if any, or inside
+      # the paragraph a loose item opens with.
       private def checkbox_input(li : HTML5::Node) : HTML5::Node?
         each_element_child(li) do |child|
           if child.data == "input" && attr_val(child, "type").try(&.downcase) == "checkbox"
             return child
+          elsif child.data == "p"
+            return li.data == "li" ? checkbox_input(child) : nil
           end
         end
         nil
