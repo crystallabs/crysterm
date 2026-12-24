@@ -172,7 +172,7 @@ module Crysterm
         def values : Hash(String, String)
           h = {} of String => String
           @fields.each { |k, v| h[k] = v.value }
-          h["body"] = body.rendered_text
+          h["body"] = body.value
           h
         end
       end
