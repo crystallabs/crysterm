@@ -489,20 +489,31 @@ module Crysterm
       end
 
       # Resolves `var(...)` references in *value* against *variables*, falling
-      # back to the in-call fallback (or empty) for undefined names. Iterates a
-      # few times so a variable whose value itself uses `var()` resolves too.
+      # back to the in-call fallback (or empty) for undefined names. Iterates, so
+      # a variable whose value itself uses `var()` resolves too. A reference
+      # that never resolves (a cycle, an unclosed call) or a chain that expands
+      # past `VAR_MAX_BYTES` makes the value invalid, hence empty.
       def self.resolve_var(value : String, variables : Hash(String, String)) : String
         # `var(` is a case-insensitive CSS function name (`VAR(--x)`); the
         # custom-property name inside it stays case-sensitive.
         return value unless value.matches?(Case::VAR_CALL)
         result = value
-        4.times do
+        VAR_MAX_DEPTH.times do
           replaced = replace_vars(result, variables)
-          break if replaced == result
+          return "" if replaced == result || replaced.bytesize > VAR_MAX_BYTES
+          return replaced unless replaced.matches?(Case::VAR_CALL)
           result = replaced
         end
-        result
+        ""
       end
+
+      # Longest chain of variables naming one another that `.resolve_var`
+      # follows.
+      VAR_MAX_DEPTH = 64
+
+      # Size past which `.resolve_var` gives a value up: variables that each
+      # name the next one twice double it at every step.
+      VAR_MAX_BYTES = 65_536
 
       # Replaces every `var(--name[, fallback])` reference in *value* in a single
       # left-to-right pass, matching each call's balanced closing paren so a
