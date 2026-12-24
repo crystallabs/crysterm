@@ -14,7 +14,9 @@ module Crysterm
   #   its line. Props: `h1`..`h6` (heading level), `align-left|center|right`,
   #   `indent-N`, `mt-N`/`mb-N` (top/bottom margin), `bg-<color>`, `nobreak`,
   #   `q-N` (quote level), `hr` (horizontal rule), `code`/`code-<lang>` (a
-  #   fenced-code line, with its info string), and lists:
+  #   fenced-code line, with its info string; a character a tag name cannot
+  #   hold, and `!`, is written `!` and its code in hexadecimal and `!`), and
+  #   lists:
   #   `list-<style>` (disc|circle|square|decimal|loweralpha|upperalpha|
   #   lowerroman|upperroman) with optional `li-N` (nesting level) and `ls-N`
   #   (numbering start). *Consecutive* blocks with identical list props join
@@ -284,10 +286,9 @@ module Crysterm
       props << "q-#{bf.quote_level}" if bf.quote_level > 0
       props << "hr" if bf.horizontal_rule?
       # A fenced-code line: `code`, or `code-<lang>` with the fence info
-      # string (`;` and `}` would break the prop list, so such a string is
-      # dropped to a bare `code`).
+      # string.
       if lang = bf.code_language
-        props << (lang.empty? || lang.matches?(/[;}\s]/) ? "code" : "code-#{lang}")
+        props << (lang.empty? ? "code" : "code-#{encode_lang(lang)}")
       end
       if lf = bf.list_format
         props << "list-#{lf.style.to_s.downcase}"
@@ -305,6 +306,22 @@ module Crysterm
         end
       end
       io << "{!block;" << props.join(';') << '}' unless props.empty?
+    end
+
+    # A fence info string as part of a tag name: one with a character out of
+    # that class (the `+` of `c++`) would leave the whole tag text, and a `;`
+    # ends the prop.
+    private def self.encode_lang(lang : String) : String
+      lang.gsub { |c| tag_name_char?(c) && c != ';' && c != '!' ? c : "!#{c.ord.to_s(16)}!" }
+    end
+
+    # The info string `.encode_lang` wrote as *text*.
+    protected def self.decode_lang(text : String) : String
+      return text unless text.includes?('!')
+      text.gsub(/!([0-9a-f]{1,6})!/) do |s|
+        n = $1.to_i(16)
+        n <= Char::MAX_CODEPOINT && !(0xd800..0xdfff).includes?(n) ? n.unsafe_chr : s
+      end
     end
 
     # The `tal-` letter of a column alignment; anything but horizontal
@@ -494,7 +511,7 @@ module Crysterm
           when /\Aq-(\d+)\z/      then quote = prop_int($1)
           when "hr"               then hr = true
           when "code"             then code_language = ""
-          when /\Acode-(.+)\z/    then code_language = $1
+          when /\Acode-(.+)\z/    then code_language = TextTags.decode_lang($1)
           when /\Alist-(\w+)\z/   then list_style = TextListFormat::Style.parse?($1)
           when /\Ali-(\d+)\z/     then list_indent = prop_int($1, 1) || list_indent
           when /\Als-(\d+)\z/     then list_start = TextListFormat.sanitize_start($1.to_i? || list_start)
