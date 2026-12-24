@@ -18,6 +18,9 @@ module Crysterm
       # `focus_popup:` focus policy stay here — they're the owner's business.
       @dismiss : ::Crysterm::Overlay::DismissSession?
 
+      # Whether the `Event::Detached` teardown is installed (once, on first open).
+      @popup_detach_wired = false
+
       # NOTE: `#popup_widget` is left duck-typed rather than `abstract def`, which
       # trips a codegen crash when included by more than one widget.
 
@@ -39,6 +42,12 @@ module Crysterm
       # first. Pass `focus_popup: false` to keep focus on the owner (e.g. an
       # editable combo that keeps filtering as you type).
       protected def present_popup(pop : ::Crysterm::Widget, focus_popup : Bool = true) : Nil
+        # The pop-up is a window child, so it would stay up after its owner
+        # leaves the window.
+        unless @popup_detach_wired
+          @popup_detach_wired = true
+          on(::Crysterm::Event::Detached) { teardown_popup }
+        end
         @open = true
         pop.show
         pop.to_front
