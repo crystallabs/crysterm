@@ -220,8 +220,9 @@ module Crysterm
           next if i < @left_base
           w = item.awidth || 0
           next if w <= 0
+          # The gap after an item needs no room of its own.
+          visible += 1 if drawn + w <= width
           drawn += w + item_gap
-          visible += 1 if drawn <= width
         end
 
         diff = index - (@left_base + @left_offset)
