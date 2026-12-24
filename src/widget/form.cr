@@ -138,7 +138,18 @@ module Crysterm
 
       # Whether any focusable child is currently visible.
       def any_visible_focusable?
-        focusable.any? &.style.visible?
+        focusable.any? { |w| shown_in_form? w }
+      end
+
+      # Whether *el* and every container between it and the form are visible: a
+      # field on a hidden tab page is not one to move the focus to.
+      private def shown_in_form?(el : Widget) : Bool
+        w = el
+        while w && !w.same?(self)
+          return false unless w.visible?
+          w = w.parent
+        end
+        true
       end
 
       # Returns the next focusable child after the currently selected one,
@@ -161,7 +172,7 @@ module Crysterm
         # `!disabled?`: focusing a disabled widget would set `state = :focused`,
         # silently wiping its Disabled state (`WidgetState` is single-valued)
         # and re-enabling it.
-        return unless list.any? { |w| w.style.visible? && !w.disabled? }
+        return unless list.any? { |w| !w.disabled? && shown_in_form?(w) }
 
         # Start from the anchor child if any, otherwise from a direction-aware
         # sentinel: just before the first child for a forward step (so `+1`
@@ -187,7 +198,7 @@ module Crysterm
         size.times do
           i = (i + direction) % size
           candidate = list[i]
-          if candidate.style.visible? && !candidate.disabled?
+          if !candidate.disabled? && shown_in_form?(candidate)
             @current_field = candidate
             return candidate
           end
