@@ -140,6 +140,22 @@ describe "generic Layout container API" do
     s.try &.destroy
   end
 
+  it "Form insert_row past the end keeps a trailing full-span child trailing" do
+    s = headless_screen(40, 10)
+    c = Widget::Box.new parent: s, top: 0, left: 0, width: 40, height: 10
+    f = Layout::Form.new
+    c.layout = f
+    f.add_row "Name", Widget::LineEdit.new
+    buttons = Widget::Box.new
+    f.add_row buttons
+    mail = Widget::LineEdit.new
+    f.insert_row f.row_count, "Mail", mail
+    f.item_at(3).try(&.same?(mail)).should be_true
+    f.item_at(4).try(&.same?(buttons)).should be_true
+  ensure
+    s.try &.destroy
+  end
+
   it "builds engines from symbols" do
     Layout.from(:vbox).is_a?(Layout::VBox).should be_true
     Layout.from(:flow).is_a?(Layout::Wrap).should be_true

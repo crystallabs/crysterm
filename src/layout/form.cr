@@ -240,15 +240,15 @@ module Crysterm
       end
 
       # Inserts *label* and *field* as a pair before the arrangeable child at
-      # slot `index * 2` (appending when the index is at/past the end).
+      # slot `index * 2`, or as `#append_row` does when the index is at/past
+      # the end.
       private def insert_pair_at(c : Widget, index : Int32, label : Widget, field : Widget) : Nil
         anchor = index < 0 ? item_at(0) : item_at(index * 2)
         if anchor
           c.insert_before label, anchor
           c.insert_before field, anchor
         else
-          c.append label
-          c.append field
+          append_row c, label, field
         end
       end
 
