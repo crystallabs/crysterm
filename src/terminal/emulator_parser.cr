@@ -173,7 +173,13 @@ module Crysterm
       when 0 then @g0_special = special
       when 1 then @g1_special = special
       end
-      @state = :ground
+      if ' ' <= c <= '/'
+        # A further intermediate names a set of another registry (`ESC ( % 5`,
+        # `ESC $ ( C`), none of them special-graphics; its final byte follows.
+        @charset_index = -1
+      else
+        @state = :ground
+      end
     end
 
     private def handle_ground(c : Char) : Nil
@@ -249,11 +255,12 @@ module Crysterm
         @state = :charset
       when '#'
         @state = :hash
-      when ' ', '%'
-        # 3-byte intermediate escapes whose final byte must be swallowed, not
-        # printed: `ESC SP F/G` (S7C1T/S8C1T) and `ESC % @/G` (charset; always
-        # UTF-8 here). Index -1 designates nothing, so the next byte is consumed
-        # with no side effect.
+      when ' '..'/'
+        # Every other intermediate byte: an escape whose final byte must be
+        # swallowed, not printed — `ESC SP F/G` (S7C1T/S8C1T), `ESC % @/G`
+        # (charset; always UTF-8 here), `ESC - A` (a 96-character set),
+        # `ESC $ B` (a multibyte one). Index -1 designates nothing, so what
+        # follows is consumed with no side effect.
         @charset_index = -1
         @state = :charset
       when 'P', 'X', '^', '_'

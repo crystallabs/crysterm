@@ -843,6 +843,15 @@ describe Crysterm::TerminalEmulator do
       em.cursor_y.should eq 0
     end
 
+    it "swallows the final byte of an escape carrying intermediates" do
+      em = emu(10, 3)
+      em.feed "\e-Aa\e.Ab\e/Bc\e$Bd\e$(Ce\e(%5f\e F"
+      emu_row(em, 0).should eq "abcdef"
+      # A set of another registry replaces the line-drawing one.
+      em.feed "\r\e(0\e(%5q"
+      emu_char(em, 0, 0).should eq 'q'
+    end
+
     it "swallows the double-size line selectors (ESC # 3/4/5/6) with no output" do
       em = emu(4, 2)
       em.feed "\e#3Z" # DECDHL top half (unimplemented) then print Z
