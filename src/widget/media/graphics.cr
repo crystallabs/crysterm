@@ -129,6 +129,9 @@ module Crysterm
       # from, by frame index, beside `@frame_payloads` — what a source
       # rectangle of the transmitted picture is measured in (`Media::Kitty`).
       @frame_dims = {} of Int32 => Tuple(Int32, Int32)
+      # The animation frames whose cached payload has no transparent pixel, as
+      # far as known.
+      @frame_opaque = Set(Int32).new
       # The pixel size of the bitmap `@payload` was encoded from, when known.
       @payload_dims : Tuple(Int32, Int32)?
       @payload_geom : Tuple(Int32, Int32, Int32, Int32, Int32, Int32, Int32)?
@@ -391,7 +394,15 @@ module Crysterm
         real_w, real_h = Media.dims(bmp)
         return if real_w == 0 || real_h == 0
         @frame_dims[@anim_index] = {real_w, real_h}
+        note_opacity bmp
         encode(bmp, real_w, real_h, ox, oy, cols, rows)
+      end
+
+      # Records whether *bmp*, the current frame as it will be encoded, is
+      # opaque all over.
+      protected def note_opacity(bmp : PNGGIF::Bitmap) : Nil
+        return unless drawn_in_cells?
+        @frame_opaque << @anim_index if bmp.all? &.all?(&.a.==(255))
       end
 
       # Returns the payload for the given geometry + current frame, building it
@@ -407,6 +418,7 @@ module Crysterm
           @payload_geom = geom
           @frame_payloads.clear
           @frame_dims.clear
+          @frame_opaque.clear
         end
         p = @frame_payloads[@anim_index]? || begin
           built = build_payload(bw, bh, ox, oy, cols, rows) || return
@@ -415,8 +427,14 @@ module Crysterm
         end
         @payload = p
         @payload_dims = @frame_dims[@anim_index]? || {bw, bh}
-        @payload_key = {bw, bh, ox, oy, cols, rows, @fit.value, @anim_index}
+        @payload_key = payload_key bw, bh, ox, oy, cols, rows
         p
+      end
+
+      # What the picture on the terminal is compared by (`@emitted_key`): the
+      # given geometry, the fit and the current frame.
+      private def payload_key(bw : Int32, bh : Int32, ox : Int32, oy : Int32, cols : Int32, rows : Int32)
+        {bw, bh, ox, oy, cols, rows, @fit.value, @anim_index}
       end
 
       # Streaming reuses frame index 0 with new content each tick. Drop its
@@ -426,6 +444,7 @@ module Crysterm
       protected def invalidate_frame(idx : Int32)
         @frame_payloads.delete idx
         @frame_dims.delete idx
+        @frame_opaque.delete idx
         @emitted_key = nil
       end
 
@@ -446,6 +465,7 @@ module Crysterm
       private def reset_payload_cache : Nil
         @frame_payloads.clear
         @frame_dims.clear
+        @frame_opaque.clear
         @payload_geom = nil
         @payload = nil
         @payload_dims = nil
@@ -492,8 +512,9 @@ module Crysterm
         # dialog, a tool tip — must stay on top of it. `nil` when nothing
         # covers it, else the uncovered parts of the content box, relative to
         # its top-left cell (empty when it is covered whole).
-        pieces = presented_pieces xi, yi, cols, rows
-        reemit_newly_covered s, xi, yi, cols, rows, pieces
+        # The frame just sent settled it, when a picture was up already.
+        pieces = @composited_rect == rect ? @composited_pieces : presented_pieces(xi, yi, cols, rows)
+        @composited_rect = nil
 
         # The terminal keeps the picture until something is written over it, so
         # it is emitted only when it changes (new frame/move/resize, or what
@@ -555,6 +576,50 @@ module Crysterm
         @last_drawn = {xi, yi, cols, rows}
       end
 
+      # The content box (`#content_rect`) `#overlay_composited` found for the
+      # frame being sent and the uncovered parts of it, for `#redraw_image` to
+      # present what that frame was sent for.
+      @composited_rect : Tuple(Int32, Int32, Int32, Int32)? = nil
+      @composited_pieces : Array(Rectangle)? = nil
+
+      # Before a frame is sent, with the picture up on the terminal: has the
+      # cells of what newly covers it sent, and keeps the ones it hides from
+      # erasing it.
+      protected def overlay_composited(s : ::Crysterm::Window) : Nil
+        @composited_rect = nil
+        return unless @last_drawn && has_image? && visible_in_tree?
+        rect = content_rect || return
+        xi, yi, cols, rows = rect
+        pieces = presented_pieces xi, yi, cols, rows
+        @composited_rect = rect
+        @composited_pieces = pieces
+        if pieces != @placed_pieces
+          invalidate_covered s, xi, yi, cols, rows, pieces if pieces
+        elsif @last_drawn == rect && hides_cells?(s, xi, yi, cols, rows)
+          if pieces
+            pieces.each { |r| s.protect_region r.translated(xi, yi) }
+          else
+            s.protect_region Rectangle.new(xi, yi, cols, rows)
+          end
+        end
+      end
+
+      # Whether the picture on the terminal is the current one and shows nothing
+      # of the cells of its content box at (*xi*, *yi*), *cols* × *rows* cells.
+      private def hides_cells?(s : ::Crysterm::Window, xi : Int32, yi : Int32, cols : Int32, rows : Int32) : Bool
+        return false unless @frame_opaque.includes?(@anim_index) && fills_cells?(s)
+        pw, ph = target_pixels(cols, rows)
+        ox, oy = origin_pixels(xi, yi)
+        @emitted_key == payload_key(pw, ph, ox, oy, cols, rows)
+      end
+
+      # Whether the terminal draws the picture over exactly the cells of its
+      # content box, as far as this backend can tell. False unless a backend
+      # that draws into the cells knows better.
+      protected def fills_cells?(s : ::Crysterm::Window) : Bool
+        false
+      end
+
       # Whether the terminal may have lost any of the picture since the last
       # frame (`Window#overdrawn?`). Of a covered picture drawn into the cells
       # only the uncovered parts (*pieces*) are on the terminal, so writes to
@@ -577,31 +642,21 @@ module Crysterm
         region.translated(-xi, -yi).rects
       end
 
-      # The uncovered parts (`#presented_pieces`) the last frame presented, for
-      # `#reemit_newly_covered`; `nil` when it was whole.
-      @presented : Array(Rectangle)? = nil
-
-      # Has the cells covered over the picture this frame emitted again, on
-      # the next frame, when what covers it changed. Crysterm sends a cell only
-      # when it differs from what it sent there before, and a blank cell of a
-      # menu (its padding, the rest of a short entry's row) is the same blank
+      # Has the cells covered over the picture sent with this frame, for when
+      # what covers it changed. Crysterm sends a cell only when it differs from
+      # what it sent there before, and a blank cell of a menu (its padding, the rest of a short entry's row) is the same blank
       # as the one under the picture: unsent, it would leave the terminal's
       # piece of the picture showing through the menu wherever the terminal
       # keeps pictures in its cells (sixel and iTerm2 images everywhere, Kitty
-      # images in WezTerm). Sent again, it erases that piece; the uncovered
-      # parts are then drawn around it.
-      private def reemit_newly_covered(s : ::Crysterm::Window, xi : Int32, yi : Int32, cols : Int32, rows : Int32,
-                                       pieces : Array(Rectangle)?) : Nil
-        return if pieces == @presented
-        @presented = pieces
-        return unless pieces
+      # images in WezTerm). Sent, it erases that piece; the uncovered parts are
+      # then drawn around it.
+      private def invalidate_covered(s : ::Crysterm::Window, xi : Int32, yi : Int32, cols : Int32, rows : Int32,
+                                     pieces : Array(Rectangle)) : Nil
         covered = Region.new(Rectangle.new(0, 0, cols, rows))
         pieces.each { |r| covered = covered.subtracted r }
-        return if covered.empty?
         covered.rects.each do |r|
           s.invalidate_region xi + r.xi, xi + r.xl, yi + r.yi, yi + r.yl
         end
-        s.update
       end
 
       # The uncovered parts (`#presented_pieces`) the graphic was last placed
@@ -757,7 +812,6 @@ module Crysterm
         graphic_cleared s
         @emitted_key = nil
         @placed_pieces = nil
-        @presented = nil
       end
 
       # Hook for backends whose pixels are NOT erased by re-emitting the cells

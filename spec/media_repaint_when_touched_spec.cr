@@ -11,8 +11,9 @@ private def touch_window(output : IO::Memory, optimization = OptimizationFlag::D
     width: 40, height: 12, default_quit_keys: false, optimization: optimization)
 end
 
-private def solid(red = 200u8) : PNGGIF::Bitmap
-  Array.new(8) { Array.new(8) { PNGGIF::Pixel.new(red, 10u8, 10u8, 255u8) } }
+# One see-through column, so the cells under it are sent as they change.
+private def picture(red = 200u8) : PNGGIF::Bitmap
+  Array.new(8) { Array.new(8) { |x| PNGGIF::Pixel.new(red, 10u8, 10u8, x == 0 ? 0u8 : 255u8) } }
 end
 
 private def frame(s : Window, buf : IO::Memory) : String
@@ -32,7 +33,7 @@ end
       s = touch_window buf
       m = Widget::Media::{{ backend[0].id }}.new parent: s, top: 1, left: 10, width: 8, height: 4,
         cell_pixel_width: 10, cell_pixel_height: 20
-      m.bitmap = solid
+      m.bitmap = picture
       a = label s, 0, "aa"
       b = label s, 30, "bb"
       frame(s, buf).scan({{ backend[1] }}).size.should eq 1
@@ -52,7 +53,7 @@ end
       s = touch_window buf
       m = Widget::Media::{{ backend[0].id }}.new parent: s, top: 1, left: 10, width: 8, height: 4,
         cell_pixel_width: 10, cell_pixel_height: 20
-      m.bitmap = solid
+      m.bitmap = picture
       2.times { frame s, buf }
       # One cell of it, every cell, and a screen clear.
       s.invalidate_region 12, 13, 2, 3
@@ -75,9 +76,9 @@ end
       s = touch_window buf
       m = Widget::Media::{{ backend[0].id }}.new parent: s, top: 1, left: 10, width: 8, height: 4,
         cell_pixel_width: 10, cell_pixel_height: 20
-      m.bitmap = solid
+      m.bitmap = picture
       2.times { frame s, buf }
-      [-> { m.bitmap = solid 20u8; nil }, -> { m.left = 11; nil }, -> { m.width = 6; nil }].each do |change|
+      [-> { m.bitmap = picture 20u8; nil }, -> { m.left = 11; nil }, -> { m.width = 6; nil }].each do |change|
         change.call
         frame(s, buf).should contain({{ backend[1] }})
         frame s, buf
@@ -96,7 +97,7 @@ end
       s = touch_window buf
       m = Widget::Media::{{ backend[0].id }}.new parent: s, top: 1, left: 10, width: 8, height: 4,
         cell_pixel_width: 10, cell_pixel_height: 20
-      m.bitmap = solid
+      m.bitmap = picture
       m.repaint_every_frame = true
       3.times { frame(s, buf).scan({{ backend[1] }}).size.should eq 1 }
     ensure
@@ -111,7 +112,7 @@ describe "a picture drawn into the cells" do
     s = touch_window buf, OptimizationFlag::BCE
     m = Widget::Media::Sixel.new parent: s, top: 1, left: 10, width: 8, height: 4,
       cell_pixel_width: 10, cell_pixel_height: 20
-    m.bitmap = solid
+    m.bitmap = picture
     a = label s, 0, "aa"
     2.times { frame s, buf }
     frame(s, buf).should_not contain("\eP0;1;0q")
@@ -128,7 +129,7 @@ describe "a picture drawn into the cells" do
     s = touch_window buf
     m = Widget::Media::Sixel.new parent: s, top: 1, left: 10, width: 8, height: 4,
       cell_pixel_width: 10, cell_pixel_height: 20
-    m.bitmap = solid
+    m.bitmap = picture
     menu = label s, 11, "one"
     frame(s, buf).scan("\eP0;1;0q").size.should be > 1
     2.times { frame s, buf }

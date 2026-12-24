@@ -980,6 +980,7 @@ module Crysterm
         damage_full_composite
       end
 
+      @_protected.clear
       emit Crysterm::Event::Composited
 
       # Only split the frame clock into its render/draw/flush parts when someone
@@ -1039,9 +1040,7 @@ module Crysterm
 
       @renders += 1
 
-      emit Crysterm::Event::Rendered
-      # The listeners above have consulted `#overdrawn?` for this frame.
-      reset_overdraw
+      deliver_rendered
 
       # Record this frame's performance figures — only when observed (see the
       # split-clock note above). The arithmetic feeds the metric getters, which

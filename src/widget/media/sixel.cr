@@ -53,6 +53,12 @@ module Crysterm
         false
       end
 
+      # A sixel covers its cells when it was sized by the terminal's own cell
+      # size, not an assumed one.
+      protected def fills_cells?(s : ::Crysterm::Window) : Bool
+        cell_pixel_width == s.cell_pixel_width && cell_pixel_height == s.cell_pixel_height
+      end
+
       # Per-frame scratch reused across renders when `media.reuse_buffers` is on;
       # a per-frame-re-encoding sixel would otherwise re-allocate the whole set
       # every frame. Safe because encoding runs only on the single render fiber.

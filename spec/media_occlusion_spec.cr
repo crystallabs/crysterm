@@ -105,13 +105,7 @@ describe "Media::Kitty under a popup" do
     emitted.should contain("\e[3;8H\e_Ga=p,i=#{id},p=3,")
     # The parts come after the frame's cells (the menu's among them).
     emitted.index!("men").should be < emitted.index!("\e_Ga=p")
-    # The next frame sends the covered cells again (a terminal keeping
-    # pictures in its cells erases its piece under them) and places the
-    # parts around them again, still without pixels; then nothing changes.
-    emitted = frame s, buf
-    emitted.should contain("\e[3;5H\e[48;2;0;0;238mmen")
-    emitted.should_not contain("\e_Ga=T")
-    placements(emitted).size.should eq 4
+    # Then nothing changes.
     frame(s, buf).should_not contain("\e_G")
 
     menu.hide
@@ -240,14 +234,13 @@ describe "a cell-drawing picture under a popup with blank cells" do
     sx.bitmap = solid
     frame s, buf
     # Default colors, no text: its cells are the very blanks the window
-    # holds under the picture, so the frame that shows it sends none.
+    # holds under the picture. They are sent all the same, before its parts.
     blank = Widget::Box.new parent: s, left: 4, top: 2, width: 3, height: 1
-    frame(s, buf).should_not contain("\e[3;5H")
     emitted = frame s, buf
-    emitted.should contain("\e[3;5H   ")
-    # They erase the picture under the popup only: its parts stay as they are.
+    emitted.index!("\e[3;5H   ").should be < emitted.index!("\eP0;1;0q")
+    emitted = frame s, buf
+    emitted.should_not contain("\e[3;")
     emitted.should_not contain("\eP0;1;0q")
-    frame(s, buf).should_not contain("\e[3;5H")
     blank.destroy
   ensure
     s.try &.destroy

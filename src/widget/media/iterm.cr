@@ -44,6 +44,7 @@ module Crysterm
           bmp = fit_bitmap(cols * cell_pixel_width, rows * cell_pixel_height, transient: true) || return
           bw, bh = Media.dims(bmp)
           return if bw == 0 || bh == 0
+          note_opacity bmp
           return piece_payload(bmp, bw, bh, ox, oy, cols, rows)
         end
         # iTerm2 letterboxes within the width×height cell box when
@@ -67,6 +68,12 @@ module Crysterm
 
       protected def origin_in_payload? : Bool
         false
+      end
+
+      # The terminal stretches the picture over its cells. (Of a file sent as it
+      # is the opacity is not known, so its cells are sent as ever.)
+      protected def fills_cells?(s : ::Crysterm::Window) : Bool
+        true
       end
 
       # A covered picture is cut into its uncovered parts from the frame

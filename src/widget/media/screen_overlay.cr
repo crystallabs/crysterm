@@ -60,7 +60,10 @@ module Crysterm
         # Not `PreRender`: there a scrolled ancestor's `lpos` still carries the
         # previous frame's scroll base, and a widget the scroll moves resolves
         # to where it was.
-        @ev_composited = s.on(::Crysterm::Event::Composited) { invalidate_old_position }
+        @ev_composited = s.on(::Crysterm::Event::Composited) do
+          invalidate_old_position
+          overlay_composited s
+        end
         # `#redraw_image` is the whole `Rendered` half: erase-or-repaint, decided
         # post-frame from ONE coords resolution.
         #
@@ -204,6 +207,11 @@ module Crysterm
         end
         return if last == rect
         invalidate_rect s, last
+      end
+
+      # Hook run on every frame of *s* before it is sent, after the previous
+      # position was invalidated. No-op by default.
+      protected def overlay_composited(s : ::Crysterm::Window) : Nil
       end
 
       # Hook run by `#clear_overlay` before cells are invalidated, for backends

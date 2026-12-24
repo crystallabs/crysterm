@@ -560,6 +560,13 @@ module Crysterm
         run_lo = -1
         run_hi = -2
 
+        # Cells under an opaque picture are not sent (`#protect_region`). The
+        # first and last one that differs from what the terminal was last sent
+        # keep the row dirty, for the frame that stops protecting them.
+        has_protected = protected_row? y
+        unsent_lo = -1
+        unsent_hi = -1
+
         # Terminal SGR state entering this row. Every emitted row leaves the
         # terminal reset (see the end-of-row reset), and a row that emits
         # nothing doesn't touch it, so the wire state here is always the bare
@@ -645,6 +652,8 @@ module Crysterm
               clearable = lc_attr == desired_attr && lc_char == ' '
               # The artificial-cursor cell is never clearable.
               clearable = false if xx == acur_col
+              # Nor is a protected one: `el` would erase the picture on it.
+              clearable = false if has_protected && protected_cell?(xx, y)
               clearable &&= line.grapheme_at?(xx).nil? if l_has_g
               # A hyperlinked cell can't be erased — `el` prints nothing, so the
               # link would be lost.
@@ -755,6 +764,11 @@ module Crysterm
               # re-emits the cell so the terminal updates the hyperlink.
               unchanged &&= o.link_at(x) == line.link_at(x) if any_l
             {% end %}
+            if !unchanged && has_protected && protected_cell?(x, y)
+              unsent_lo = x if unsent_lo < 0
+              unsent_hi = x
+              unchanged = true
+            end
             if unchanged
               if lx == -1
                 lx = x
@@ -940,6 +954,7 @@ module Crysterm
           @main.write @outbuf.to_slice
         end
         note_overdraw y, run_lo, run_hi if run_lo >= 0
+        line.mark_dirty_range unsent_lo, unsent_hi if unsent_lo >= 0
       end
 
       # Close any hyperlink left open by the last emitted run, so link state
@@ -1302,6 +1317,7 @@ module Crysterm
         if xe > x0 && (l = line)
           l.mark_dirty x0
           l.mark_dirty(xe - 1)
+          note_overdraw y, x0, xe - 1
         end
       end
     end
