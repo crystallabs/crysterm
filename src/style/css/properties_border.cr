@@ -21,7 +21,9 @@ module Crysterm
         el_color = style.fg
         case property
         when "border"
-          style.border = parse_border(value, el_color)
+          # A blank value (an undefined `var(--x)`) is dropped, like every
+          # other blank declaration, rather than drawing the default frame.
+          style.border = parse_border(value, el_color) unless value.blank?
         when "border-width"
           apply_border_width border, value
         when "border-color"
