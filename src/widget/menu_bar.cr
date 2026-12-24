@@ -36,8 +36,13 @@ module Crysterm
     class MenuBar < Box
       include Mixin::ActionBar
 
-      # The pop-up menus, parallel to the bar's commands/items.
+      # The pop-up menus, in title order. An index into it counts menus only,
+      # not the bar's rows: a separator or a plain `#add_item` is a row without
+      # a menu.
       getter menus = [] of Menu
+
+      # Each menu's title box, parallel to `#menus`: what ties a menu to its row.
+      @menu_titles = [] of Widget
 
       # Each menu's mnemonic letter (downcased; `nil` for none), parallel to
       # `#menus` — parsed from the Qt-style `&` marker in the title
@@ -48,7 +53,7 @@ module Crysterm
       # Style for the pop-up menus (defaults to a bordered box).
       property menu_style : Style?
 
-      # Index of the currently open menu, or `nil` when none is open.
+      # Index in `#menus` of the currently open menu, or `nil` when none is open.
       getter open_index : Int32?
 
       # Window-level key that activates the bar from anywhere (the F10 of
@@ -151,7 +156,7 @@ module Crysterm
             # Windows convention: activation always lights the FIRST title (via
             # `#highlight_item?` once the focus lands), not wherever the cursor
             # sat when the bar was last left.
-            self.current_index = 0
+            self.current_index = nearest_selectable(0) || 0
             w.focus_region self
           end
           w.update
@@ -243,7 +248,6 @@ module Crysterm
         # itself (Qt's `QMenuBar::hovered`, fired for every menu of the bar).
         menu.on(::Crysterm::Event::ActionHovered) { |e| emit ::Crysterm::Event::ActionHovered, e.action }
 
-        index = @menus.size
         @menus << menu
         # `&` mnemonic: strip the marker, remember the letter, underline it in
         # the rendered title (the item boxes are `parse_tags`-enabled).
@@ -252,14 +256,13 @@ module Crysterm
         # Action-bar command: click / Enter toggles it. This handler and the
         # hover one below resolve the menu's index when they run, since
         # removing an earlier title shifts it.
-        add_item(display) { @menus.index(menu).try { |j| toggle_menu j } }
+        item = add_item(display) { @menus.index(menu).try { |j| toggle_menu j } }
+        @menu_titles << item
 
         # Hover a different title (while a menu is open) to switch to it.
-        if item = item_boxes[index]?
-          item.on(::Crysterm::Event::MouseEnter) do
-            if (j = @menus.index(menu)) && @open_index && @open_index != j
-              open_menu j
-            end
+        item.on(::Crysterm::Event::MouseEnter) do
+          if (j = @menus.index(menu)) && @open_index && @open_index != j
+            open_menu j
           end
         end
 
@@ -360,6 +363,12 @@ module Crysterm
         action.menu.try &.each { |c| visit_action c, block }
       end
 
+      # The index in `#menus` of the menu whose title is row *row*, or `nil` for
+      # a row without one.
+      private def menu_at(row : Int32) : Int32?
+        item_boxes[row]?.try { |box| @menu_titles.index box }
+      end
+
       # Opens menu *i* (closing any other), positioned under its title.
       #
       # Named `open_menu`, not `open`: `Dialog#open` is the toolkit's dialog
@@ -373,7 +382,7 @@ module Crysterm
         @open_index = i = i.to_i
         # Move the bar's current item to match, so hover-switching also carries
         # the keyboard cursor.
-        self.current_index = i
+        @menu_titles[i]?.try { |t| item_boxes.index(t) }.try { |row| self.current_index = row }
         menu.popup title_x(i), menu_y
       end
 
@@ -402,7 +411,7 @@ module Crysterm
       # still opened by its `Alt+<letter>` mnemonic and by the titles after it.
       def remove_item(child : Int | Widget)
         i = child.is_a?(Int) ? index_of(child) : item_boxes.index(child)
-        drop_menu i if i
+        menu_at(i).try { |j| drop_menu j } if i
         super
       end
 
@@ -415,13 +424,14 @@ module Crysterm
       end
 
       # Closes and destroys menu *i*, withdrawing its accelerators and keeping
-      # `#menus`/`#mnemonics`/`#open_index` aligned with the titles that remain.
+      # `#menus`/`#mnemonics`/`#open_index` aligned with the menus that remain.
       private def drop_menu(i : Int32) : Nil
         menu = @menus[i]? || return
         menu.hide_popup
         acts = @menu_shortcut_actions.delete(menu)
         unwatch_menu_actions menu
         @menus.delete_at i
+        @menu_titles.delete_at i
         @mnemonics.delete_at i
         if (oi = @open_index) && oi > i
           @open_index = oi - 1
@@ -436,8 +446,7 @@ module Crysterm
         # already selected — the first for Down/Space, the last for Up (cycling
         # backward, Qt-like) — unlike a clicked-open menu, which drops
         # unhighlighted until hovered.
-        if (e.key == ::Tput::Key::Down || e.key == ::Tput::Key::Up || e.char == ' ') && !@menus.empty?
-          i = current_index
+        if (e.key == ::Tput::Key::Down || e.key == ::Tput::Key::Up || e.char == ' ') && (i = menu_at(current_index))
           open_menu i
           @menus[i]?.try { |m| e.key == ::Tput::Key::Up ? m.select_last_action : m.select_first_action }
           e.accept
@@ -502,7 +511,7 @@ module Crysterm
       # box's *painted* rect (`Widget#painted_rect`), not its layout coords —
       # see `#menu_y`.
       private def title_x(i : Int) : Int32
-        item_boxes[i]?.try(&.painted_rect.x) || 0
+        @menu_titles[i]?.try(&.painted_rect.x) || 0
       rescue
         0
       end
@@ -535,7 +544,7 @@ module Crysterm
       # reading `current_index` here would light the stale title.)
       protected def highlight_item?(item : Widget, index : Int32, offset : Int32) : Bool
         if oi = @open_index
-          index == oi
+          item.same? @menu_titles[oi]?
         else
           focused? && index == offset
         end
@@ -559,6 +568,7 @@ module Crysterm
           Widget.destroy_satellite m
         end
         @menus.clear
+        @menu_titles.clear
         @mnemonics.clear
         @menu_shortcut_actions.clear
         super
