@@ -196,6 +196,35 @@ describe "Widget::LogFd :ansi mode" do
   end
 end
 
+describe "Widget::LogFd :ansi mode line feeds" do
+  it "starts each line of a spawned command at the first column" do
+    win = headless_screen 40, 10
+    fd = Crysterm::Widget::LogFd.new("printf", ["one\\ntwo\\n"], mode: :ansi, parent: win,
+      top: 1, left: 2, width: 20, height: 4)
+    win.repaint
+    x, y = content_origin fd
+    wait_until { cell_char(win, x, y) == 'o' }
+    row_text(win, y, x..(x + 5)).should eq "one   "
+    row_text(win, y + 1, x..(x + 5)).should eq "two   "
+  ensure
+    fd.try &.close
+    win.try &.destroy
+  end
+
+  it "leaves the column alone on a bare line feed from a caller's own stream" do
+    win = headless_screen 40, 10
+    fd = ansi_plane win
+    win.repaint
+    fd.feed "ab\nc"
+    win.repaint
+    x, y = content_origin fd
+    row_text(win, y + 1, x..(x + 3)).should eq "  c "
+  ensure
+    fd.try &.close
+    win.try &.destroy
+  end
+end
+
 describe "Widget::LogFd :text mode (unchanged)" do
   it "is the default and builds no emulator" do
     win = headless_screen 40, 10

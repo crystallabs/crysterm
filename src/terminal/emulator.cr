@@ -213,6 +213,12 @@ module Crysterm
     # widget, which sends the keys.
     getter? application_cursor_keys : Bool = false
 
+    # Whether a line feed also returns the cursor to the first column — what a
+    # tty's line discipline (`ONLCR`) turns a program's bare `\n` into. For
+    # the owner to set when the bytes come from a program with no tty in
+    # between, such as one writing to a pipe.
+    property? line_feed_returns : Bool = false
+
     # Bracketed-paste (?2004) and focus-reporting (?1004) modes. The emulator
     # only tracks them; the widget acts on them (wrapping pasted input / emitting
     # focus reports).

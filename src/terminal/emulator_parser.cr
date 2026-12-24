@@ -185,14 +185,15 @@ module Crysterm
     private def handle_ground(c : Char) : Nil
       o = c.ord
       case o
-      when 0x1b             then @state = :esc
-      when 0x07             then @on_bell.try &.call
-      when 0x08             then backspace
-      when 0x09             then tab
-      when 0x0a, 0x0b, 0x0c then line_feed
-      when 0x0d             then @x = 0; @wrap_pending = false
-      when 0x0e             then @gl = 1 # SO: invoke G1 into GL
-      when 0x0f             then @gl = 0 # SI: invoke G0 into GL
+      when 0x1b       then @state = :esc
+      when 0x07       then @on_bell.try &.call
+      when 0x08       then backspace
+      when 0x09       then tab
+      when 0x0a       then @x = 0 if line_feed_returns?; line_feed
+      when 0x0b, 0x0c then line_feed
+      when 0x0d       then @x = 0; @wrap_pending = false
+      when 0x0e       then @gl = 1 # SO: invoke G1 into GL
+      when 0x0f       then @gl = 0 # SI: invoke G0 into GL
       # C1 controls (0x80-0x9f, arriving UTF-8-encoded, e.g. `C2 9B` for CSI):
       # xterm and VTE execute them as controls, so route each through the same
       # handler as its 7-bit `ESC Fe` equivalent. Writing them to the grid

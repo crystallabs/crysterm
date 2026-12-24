@@ -330,6 +330,10 @@ module Crysterm
       private def bootstrap_emulator(cols : Int32, rows : Int32) : Nil
         em = TerminalEmulator.new cols, rows, style_to_attr(style)
         em.on_refresh = -> { update!; nil }
+        # A spawned command writes to a pipe, so no tty turns the bare line
+        # feeds ending its lines into CR LF. A caller-supplied `IO` may well
+        # carry the output of a tty: its bytes are taken as they are.
+        em.line_feed_returns = @owns_io
         @emulator = em
 
         if pending = @pending
