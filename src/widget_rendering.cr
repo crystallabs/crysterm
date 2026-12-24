@@ -473,13 +473,13 @@ module Crysterm
           # Effective (visible) padding widths: a scroll-clipped edge's hidden
           # padding band must not be re-painted inside the viewport as a
           # phantom blank band over rows/columns that belong to content.
-          # Degenerate boxes (padding thicker than the box) make bands overlap
-          # or ranges invert; `fill_region` clamps and empty ranges no-op, and a
-          # double-filled cell is change-skipped on the second write.
-          scr.fill_region(default_attr, bch, xi, xl, yi, yi + ept) if ept > 0
-          scr.fill_region(default_attr, bch, xi, xl, yl - bot, yl) if bot > 0
-          scr.fill_region(default_attr, bch, xi, xi + epl, yi + ept, yl - bot) if epl > 0
-          scr.fill_region(default_attr, bch, xl - epr, xl, yi + ept, yl - bot) if epr > 0
+          # Padding thicker than the box makes bands overlap: each is held to
+          # the box, or it would paint over what is beside it. A double-filled
+          # cell is change-skipped on the second write.
+          scr.fill_region(default_attr, bch, xi, xl, yi, Math.min(yi + ept, yl)) if ept > 0
+          scr.fill_region(default_attr, bch, xi, xl, Math.max(yl - bot, yi), yl) if bot > 0
+          scr.fill_region(default_attr, bch, xi, Math.min(xi + epl, xl), yi + ept, yl - bot) if epl > 0
+          scr.fill_region(default_attr, bch, Math.max(xl - epr, xi), xl, yi + ept, yl - bot) if epr > 0
         else
           # A background-image widget (the image paints over this base fill) or
           # a `fill: false` widget. The `fill` gate keeps the latter transparent:
