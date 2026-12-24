@@ -280,9 +280,9 @@ module Crysterm
       end
 
       # Sorts the body rows (the header at index 0 stays pinned) by *column*.
-      # Cells that both parse as numbers compare numerically; otherwise they
-      # compare as tag-stripped text. Re-applies the current sort whenever data
-      # is set.
+      # Cells that parse as numbers compare numerically and sort after empty
+      # cells but before any other, which compare as tag-stripped text. Re-applies
+      # the current sort whenever data is set.
       #
       # The sort is stable, and the selection follows its records (as Qt's
       # persistent model indexes do across `QTableWidget#sortItems`): the
@@ -316,7 +316,8 @@ module Crysterm
         # O(n log n) comparator.
         keyed = @rows[1..].map_with_index do |r, i|
           c = clean_tags(r[col]? || "")
-          {c.to_f?, c, r, i + 1}
+          # A NaN equals no number, so it orders as text.
+          {c.to_f?.try { |f| f.nan? ? nil : f }, c, r, i + 1}
         end
         keyed.sort! do |a, b|
           cmp = compare_keys(a[0], a[1], b[0], b[1])
@@ -338,11 +339,17 @@ module Crysterm
         order
       end
 
-      # Compares two precomputed cell keys. When both cells parse as numbers they
-      # compare numerically; otherwise their tag-stripped text compares.
+      # Compares two precomputed cell keys: empty cells first, then numbers by
+      # value, then tag-stripped text. Ranking the kinds keeps the order
+      # consistent in a mixed column, where comparing a number with a text by
+      # their characters would put "10" < "1a" < "9" but 9 < 10.
       private def compare_keys(an : Float64?, ca : String, bn : Float64?, cb : String) : Int32
         if an && bn
           (an <=> bn) || 0
+        elsif an
+          cb.empty? ? 1 : -1
+        elsif bn
+          ca.empty? ? -1 : 1
         else
           ca <=> cb
         end
