@@ -118,7 +118,16 @@ module Crysterm
       # is passed (an absent neighbor appends), at the end otherwise. The
       # first tablet added becomes focused. Emits `Event::ItemAdded`. Returns
       # the tablet.
+      #
+      # Adding a tablet the reel already holds moves it: it leaves its current
+      # slot first, and keeps the focus if it had it.
       def add_tablet(tablet : Tablet, *, after : Tablet? = nil, before : Tablet? = nil) : Tablet
+        if @tablets.includes? tablet
+          return tablet if tablet.same?(after) || tablet.same?(before)
+          refocus = tablet.same? focused_tablet
+          remove_tablet tablet
+        end
+
         i = if after && (ai = @tablets.index(after))
               ai + 1
             elsif before && (bi = @tablets.index(before))
@@ -153,6 +162,7 @@ module Crysterm
         end
 
         emit ::Crysterm::Event::ItemAdded
+        self.focused_index = i if refocus
         update!
         tablet
       end

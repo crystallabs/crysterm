@@ -26,6 +26,26 @@ end
 
 describe Crysterm::Widget::Reel do
   describe "#add_tablet" do
+    it "moves a tablet the reel already holds" do
+      s = headless_screen(40, 20)
+      reel = Crysterm::Widget::Reel.new parent: s, width: 20, height: 12
+      a = reel.add_tablet "a"
+      reel.add_tablet "b"
+      c = reel.add_tablet "c"
+
+      reel.add_tablet c, before: a
+      reel.tablets.map(&.content).should eq %w[c a b]
+      reel.focused_index.should eq 1
+      reel.focused_tablet.same?(a).should be_true
+
+      reel.add_tablet a
+      reel.tablets.map(&.content).should eq %w[c b a]
+      reel.focused_tablet.same?(a).should be_true
+      reel.children.size.should eq 3
+    ensure
+      s.try &.destroy
+    end
+
     it "keeps ring order, focuses the first tablet added, and emits ItemAdded/CurrentChanged" do
       s = headless_screen(40, 20)
       reel = Crysterm::Widget::Reel.new parent: s, width: 20, height: 12
