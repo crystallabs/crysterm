@@ -50,7 +50,8 @@ module Crysterm
       # entries matching the text typed so far, sorted, with a trailing `/`
       # on directories so that the next Tab descends into them. A leading
       # `~` stands for the home directory and is expanded in the
-      # completions. Glob characters in the text are taken literally.
+      # completions. Glob characters in the text are taken literally. Hidden
+      # entries are completed once the name typed starts with its dot.
       #
       # ```
       # cl.completer = Widget::LinePrompt.path_completer
@@ -63,7 +64,10 @@ module Crysterm
                        text
                      end
           pattern = expanded.gsub(/[*?\[\]{}\\]/) { |c| "\\#{c}" }
-          Dir.glob("#{pattern}*").sort.map do |path|
+          hidden = File.basename(expanded).starts_with?('.') && !expanded.ends_with?('/')
+          match = File::MatchOptions.glob_default
+          match |= File::MatchOptions::DotFiles if hidden
+          Dir.glob("#{pattern}*", match: match).sort.map do |path|
             File.directory?(path) ? "#{path}/" : path
           end
         end

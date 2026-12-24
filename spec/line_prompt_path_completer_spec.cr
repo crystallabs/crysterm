@@ -83,4 +83,13 @@ describe "Widget::LinePrompt.path_completer" do
       cl.field.value.should eq File.join(dir, "adir", "inner.md")
     end
   end
+
+  it "completes a hidden entry once its dot is typed, and only then" do
+    with_tree do |dir|
+      File.write File.join(dir, ".gitignore"), ""
+      complete = Widget::LinePrompt.path_completer
+      complete.call(File.join(dir, ".gi")).should eq [File.join(dir, ".gitignore")]
+      complete.call("#{dir}/").should_not contain File.join(dir, ".gitignore")
+    end
+  end
 end
