@@ -119,7 +119,7 @@ module Crysterm
           shown = @values.last(cap)
           n = shown.size
 
-          sums = shown.map(&.sum)
+          sums = shown.map { |bar| finite_sum bar }
           top = @maximum || (sums.select(&.finite?).max? || 0.0)
           top = 1.0 if top <= 0.0
 
@@ -160,6 +160,13 @@ module Crysterm
           end
         end
 
+        # A bar's height: a non-finite segment contributes nothing, like
+        # `PieChart` skips a non-finite slice. Both the scale and the bars measure
+        # with this, so a bar the scale was fitted to never runs off it.
+        private def finite_sum(bar : Array(Float64)) : Float64
+          bar.sum { |v| v.finite? ? v : 0.0 }
+        end
+
         # Computes the per-row `{glyph, color}` for one bar (index 0 = top row).
         #
         # The bar's *total* height is measured in eighth-cells, so the top of the
@@ -169,14 +176,7 @@ module Crysterm
         private def column(bar : Array(Float64), plot_rows : Int32, top : Float64, ramp : Array(Char)) : Array({Char, String?})
           blank = {' ', nil.as(String?)}
           col = Array({Char, String?}).new(plot_rows, blank)
-          # A NaN segment survives `sum <= 0` (every comparison with NaN is
-          # false) and makes `sum` itself NaN; `Scale.eighths` happens to
-          # return 0 for a non-finite input, so today `total <= 0` catches it
-          # before the `cum / sum` loop below runs. Filtering here (treating a
-          # non-finite segment as a zero-height contribution, like `PieChart`
-          # skips a non-finite slice) keeps that safety margin explicit rather
-          # than incidental, and keeps `sum`/`cum` in agreement below.
-          sum = bar.sum { |v| v.finite? ? v : 0.0 }
+          sum = finite_sum bar
           return col if sum <= 0
 
           # Total filled height of the whole bar, in eighth-cells from the bottom.
@@ -191,7 +191,9 @@ module Crysterm
           prev = 0
           bar.each_with_index do |seg, level|
             cum += seg.finite? ? seg : 0.0
-            edge = (total * (cum / sum)).round.to_i
+            # Bounded before the conversion: negative segments can nearly cancel
+            # the positive ones, leaving `cum / sum` far outside `0..1`.
+            edge = (total * (cum / sum)).round.clamp(0.0, total.to_f).to_i
             edge = ((edge + 4) // 8) * 8 if level < last # snap to nearest cell
             edge = total if level == last                # topmost: sub-cell exact
             edge = edge.clamp(prev, total)
