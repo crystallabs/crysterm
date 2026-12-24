@@ -264,49 +264,60 @@ module Crysterm
         place_caret_in_cell(tbl, row, col, off + 1)
       end
 
-      # Backspace/Delete within the caret's cell; a no-op at the cell's
+      # Backspace/Delete within the caret's cell, of the grapheme cluster
+      # before/at the caret as outside a table; a no-op at the cell's
       # start/end (cells never join).
       private def table_delete_char(tbl : TextTable, info : {Int32, Int32}?, backward : Bool) : Nil
         return unless info
         row, col = info
         txt, off = cell_text_and_offset(tbl, row, col) || return
-        len = txt.size
+        head, tail = txt[0, off], txt[off..]
         if backward
-          return if off <= 0
-          tbl.set_cell_text(row, col, txt[0, off - 1] + txt[off..])
-          place_caret_in_cell(tbl, row, col, off - 1)
+          return if head.empty?
+          head = full_unicode? ? chop_grapheme(head) : head.rchop
         else
-          return if off >= len
-          tbl.set_cell_text(row, col, txt[0, off] + txt[off + 1..])
-          place_caret_in_cell(tbl, row, col, off)
+          return if tail.empty?
+          tail = tail[(full_unicode? ? grapheme_cps(tail.each_grapheme.first) : 1)..]
         end
+        tbl.set_cell_text(row, col, head + tail)
+        place_caret_in_cell(tbl, row, col, head.size)
       end
 
       # Routes an insert into the caret's table cell through the cell API
       # instead of a free-form document insert, which would tear the
       # pre-rendered row (a paste — `Mixin::TextEditing`'s `Event::Paste`
       # handler calls `#insert_text` directly, bypassing `#table_guard`'s
-      # key-only routing). A selection touching the table is absorbed
-      # rather than replaced, matching typing's behavior in `#table_guard`.
-      # Outside a table, or when the cell can't be resolved, this is the
-      # shared insert.
+      # key-only routing). A selection touching a table, from inside or
+      # outside it, is absorbed rather than replaced, and so is an insert at a
+      # border, where there is no cell — as `#table_guard` has it for typing.
+      # Outside a table this is the shared insert.
       def insert_text(str : String) : Nil
         return if str.empty? && !selection?
-        if tbl = caret_table
-          return if selection? && selection_touches_table?
-          if (info = tbl.cell_at(@cursor_pos)) && (to = cell_text_and_offset(tbl, *info))
-            row, col = info
-            txt, off = to
-            before = text_change_observed? ? buf_text : nil
-            clean = TextDocument.normalize_line_breaks(str).tr("\n", " ")
-            reporting_edit { tbl.set_cell_text(row, col, txt.insert(off, clean)) }
-            place_caret_in_cell(tbl, row, col, off + clean.size)
-            report_text_change before
-            settle_caret
-            return
-          end
-        end
+        return if selection_touches_table?
+        tbl = caret_table || return super
+        info = tbl.cell_at(@cursor_pos) || return
+        row, col = info
+        txt, off = cell_text_and_offset(tbl, row, col) || return
+        before = text_change_observed? ? buf_text : nil
+        clean = TextDocument.normalize_line_breaks(str).tr("\n", " ")
+        reporting_edit { tbl.set_cell_text(row, col, txt.insert(off, clean)) }
+        place_caret_in_cell(tbl, row, col, off + clean.size)
+        report_text_change before
+        settle_caret
+      end
+
+      # The shared cut, but for a selection touching a table: cutting it would
+      # tear the table, so nothing is cut (as `C-x` there, `#table_guard`).
+      def cut : Bool
+        return false if selection_touches_table?
         super
+      end
+
+      # The shared paste, but in a table, whose cell takes the clipboard's
+      # plain text (`#insert_text`): a rich fragment would tear the row.
+      def paste : Nil
+        return super unless caret_table || selection_touches_table?
+        insert_text text_clipboard.text unless read_only?
       end
 
       # Parks the caret at *offset* within cell (*row*, *col*)'s text
