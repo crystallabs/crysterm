@@ -623,18 +623,9 @@ module Crysterm
         @ritems = items.dup
         invalidate_item_index
 
-        # Try to find our old item if it still exists
-        if sel
-          sel = items.index sel
-          if sel
-            self.current_index = sel
-          elsif @item_boxes.size == original.size
-            # Use the saved selection; `selected` was just reset to 0 above.
-            self.current_index = previous
-          else
-            self.current_index = Math.min previous, @item_boxes.size - 1
-          end
-        end
+        # `@selected` was reset to 0 above, so the row comes from the saved
+        # selection.
+        self.current_index = row_to_restore(items, previous, sel) if sel
 
         # Rows were reused in place above, so the selection may land on the same
         # index whose text just changed — `current_index=`'s unchanged-index
@@ -643,6 +634,16 @@ module Crysterm
         @value = @ritems[@selected]?.try { |r| clean_tags r } || ""
 
         emit Crysterm::Event::ItemsChanged
+      end
+
+      # The row `#items=` puts the cursor back on, given the one it was on
+      # (*previous*, showing *text*). A row that still shows the same text keeps
+      # the cursor even when an earlier row shows it too; otherwise the cursor
+      # follows the text to its new row, or stays at its position when the text is
+      # gone. Views whose rows have an identity beyond their text override this.
+      protected def row_to_restore(items : Array(String), previous : Int32, text : String) : Int32
+        return previous if items[previous]? == text
+        items.index(text) || Math.min(previous, items.size - 1)
       end
 
       # Selects the item at *index* and activates it. A click lands on a raw row

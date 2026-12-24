@@ -561,11 +561,12 @@ module Crysterm
 
         # Otherwise, when the row count is unchanged (e.g. a reslice), restore
         # by numeric index: a value-based lookup can resolve an empty/duplicate
-        # cell to the wrong row — including item 0, the header spacer `""`.
-        # Fall back to the value-based lookup only when the row count changed.
+        # cell to the wrong row — including item 0, the header spacer `""`. The
+        # same goes for a row that still shows the same text. Fall back to the
+        # value-based lookup only when the row count changed.
         if followed && followed < @ritems.size
           self.current_index = followed
-        elsif @ritems.size == prev_count && prev_selected < @ritems.size
+        elsif prev_selected < @ritems.size && (@ritems.size == prev_count || @ritems[prev_selected] == sel)
           self.current_index = prev_selected
         elsif sel && (i = @ritems.index(sel))
           self.current_index = i
