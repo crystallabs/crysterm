@@ -360,14 +360,14 @@ module Crysterm
         # labels), +1 more row for `axis_x.title` if set; right = enough for
         # the last X label's overhang.
         private def margins : Tuple(Int32, Int32, Int32, Int32)
-          lm = @y_labels.max_of?(&.size) || 0
+          lm = @y_labels.max_of? { |label| str_width label } || 0
           lm += 1                            # a hair of breathing room
           lm += 1 unless axis_y.title.empty? # reserve a column for the title
           lm = lm.clamp(0, Math.max(0, (awidth - ihorizontal) // 2))
 
           tm = (@title.empty? ? 0 : 1) + (show_legend? && !@series.empty? ? 1 : 0)
 
-          rm = ((@x_labels.last?.try(&.size) || 0) // 2).clamp(1, 4)
+          rm = ((@x_labels.last?.try { |label| str_width label } || 0) // 2).clamp(1, 4)
 
           bm = axis_x.title.empty? ? 1 : 2
 
@@ -397,7 +397,7 @@ module Crysterm
               put_text x, ly, glyph(Glyphs::Role::LegendSwatch).to_s, overlay_attr(s.color), cl, cr
               label = @legend_labels[i]? || " #{s.name}  "
               put_text x + 1, ly, label, overlay_attr(LABEL_COLOR), cl, cr
-              x += 1 + label.size
+              x += 1 + str_width(label)
             end
           end
 
@@ -408,7 +408,7 @@ module Crysterm
             row = plot_t + (frac * (plot_h - 1)).round.to_i
             next if row < plot_t || row >= plot_b
             label = @y_labels[i]? || axis_y.format(val)
-            put_text plot_l - label.size, row, label, overlay_attr(LABEL_COLOR), cl, plot_l
+            put_text plot_l - str_width(label), row, label, overlay_attr(LABEL_COLOR), cl, plot_l
           end
 
           # X axis labels (centered under each tick column, on the bottom row).
@@ -417,7 +417,7 @@ module Crysterm
             next unless frac.finite? # belt-and-braces: NaN would raise on .to_i
             col = plot_l + (frac * (plot_w - 1)).round.to_i
             label = @x_labels[i]? || axis_x.format(val)
-            x = col - label.size // 2
+            x = col - str_width(label) // 2
             put_text x, plot_b, label, overlay_attr(LABEL_COLOR), plot_l, cr
           end
 
