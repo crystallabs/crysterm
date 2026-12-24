@@ -373,6 +373,10 @@ module Crysterm
       lf = bf.list_format
       if bf.horizontal_rule?
         style = block_style(bf, b, in_item, top: top)
+        if lf
+          list_items[lf.object_id] = (list_items[lf.object_id]? || 0) + 1
+          io << "<li>"
+        end
         io << "<hr"
         io << " style=\"" << style << '"' unless style.empty?
         io << '>'
