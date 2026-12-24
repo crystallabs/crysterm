@@ -240,6 +240,7 @@ module Crysterm
       def set_content(content = "", *, no_tags = false)
         return super unless @buf_content_delegated
         as_own_change { document.set_tags content.to_s }
+        interchange_reset_caret
       end
 
       # :ditto:
