@@ -61,8 +61,23 @@ module Crysterm
           # A blank value (collapsed undefined `var(--x)`) is dropped, not
           # treated as a reset, per CSS's "drop the invalid declaration" rule.
           unless value.blank?
-            parse_background_color(value, style.fg).try { |color| style.bg = color }
-            style.background_image = parse_background_image(value)
+            image = parse_background_image(value)
+            keyword = Case.fold_keyword(value.strip)
+            if keyword == "inherit"
+              # The parent's computed background, as in `background-color`.
+              style.bg = nil
+              style.bg_inherit = true
+            elsif color = parse_background_color(value, style.fg)
+              style.bg = color
+              style.bg_inherit = false
+            elsif image || keyword == "none" || keyword == "initial" || keyword == "unset"
+              # An omitted color is `transparent`: it withdraws a color set by
+              # a lower rule. With none set there is nothing to withdraw, and
+              # the style stays unspecified.
+              style.bg = -1 if style.specified?(:bg)
+              style.bg_inherit = false
+            end
+            style.background_image = image
           end
         when "background-image"
           # `none` (or any value without `url(...)`) clears it; a blank value is

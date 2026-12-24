@@ -41,6 +41,35 @@ describe "CSS background-image" do
       s.background_image.should be_nil
     end
 
+    it "resets the color when the shorthand carries none" do
+      ["none", "NONE", "initial", "url(x.png)"].each do |value|
+        s = Style.new
+        Crysterm::CSS::Properties.apply(s, "background-color", "red")
+        Crysterm::CSS::Properties.apply(s, "background", value)
+        s.bg.should eq -1
+      end
+    end
+
+    it "leaves an unset color unset, and an unknown word without effect on the color" do
+      s = Style.new
+      Crysterm::CSS::Properties.apply(s, "background", "none")
+      s.specified?(:bg).should be_false
+      Crysterm::CSS::Properties.apply(s, "background-color", "red")
+      Crysterm::CSS::Properties.apply(s, "background", "bleu")
+      s.bg.should eq Colors.convert("red")
+    end
+
+    it "takes the parent's background on `background: inherit`" do
+      without_default_theme do
+        window = headless_screen(40, 20)
+        outer = Widget::Box.new parent: window, width: 20, height: 10
+        inner = Widget::Label.new parent: outer, width: 5, height: 1
+        window.stylesheet = "Box { background: red; } Label { background: blue; } Box Label { background: inherit; }"
+        window.apply_stylesheet
+        inner.styles.normal.bg.should eq Colors.convert("red")
+      end
+    end
+
     it "drops a blank background shorthand instead of clearing the image (invalid-declaration)" do
       # A collapsed undefined `var(--x)` reaches here as "". Per CSS this
       # invalid declaration is dropped, leaving any cascaded background-image
