@@ -258,14 +258,14 @@ module Crysterm
           # omit its trailing `;` (e.g. `{ color: red }`), so flush it as a
           # statement rather than dropping it.
           if pos >= n
-            handle_statement(css.byte_slice(start, pos - start).strip, parents, declarations, important, layer_rank, ctx)
+            handle_statement(css.byte_slice(start, pos - start).strip, parents, declarations, important, media, layer_rank, ctx)
             break
           end
           prelude = css.byte_slice(start, pos - start).strip
           case bytes.unsafe_fetch(pos)
           when 0x3B_u8 # ';'
             pos += 1
-            handle_statement(prelude, parents, declarations, important, layer_rank, ctx)
+            handle_statement(prelude, parents, declarations, important, media, layer_rank, ctx)
           when 0x7B_u8 # '{'
             close = matching_brace(bytes, pos)
             body = close ? css.byte_slice(pos + 1, close - pos - 1) : css.byte_slice(pos + 1)
@@ -290,7 +290,7 @@ module Crysterm
 
       # A `;`-terminated construct: an at-statement (`@import`, `@layer a, b;`)
       # or, inside a rule body, a declaration.
-      private def self.handle_statement(prelude : String, parents : Array(String), declarations, important, layer_rank : Int32, ctx : ParseCtx) : Nil
+      private def self.handle_statement(prelude : String, parents : Array(String), declarations, important, media : MediaQuery?, layer_rank : Int32, ctx : ParseCtx) : Nil
         return if prelude.empty?
         # At-rule names are case-insensitive (`@IMPORT`/`@Layer`); the slice
         # offsets below are by the fixed name length, so they hold for any case.
@@ -301,7 +301,17 @@ module Crysterm
         elsif parents.empty?
           ctx.warnings << "stray content at top level: #{prelude.inspect}"
         else
-          parse_declaration prelude, declarations, important, ctx
+          # A property declared again closes the rule so far and opens another
+          # for the same selectors. The hashes hold one value per property, in
+          # first-declared order, while the cascade needs both: the later value
+          # applies after everything between the two (`padding-left: 4;
+          # padding: 0; padding-left: 1`), and an earlier one stands when the
+          # later is invalid (`color: red; color: oklch(…)`).
+          parse_declaration(prelude, declarations, important, ctx) do
+            emit_rules(parents, declarations.dup, important.dup, media, layer_rank, ctx)
+            declarations.clear
+            important.clear
+          end
         end
       end
 
@@ -355,7 +365,9 @@ module Crysterm
           ignore = {} of String => String
           decl_text.split(';').each do |d|
             d = d.strip
-            parse_declaration(d, decls, ignore, ctx) unless d.empty?
+            next if d.empty?
+            # Declared again: the later value takes the later place.
+            parse_declaration(d, decls, ignore, ctx) { |property| decls.delete property }
           end
           selector.split(',').each do |off|
             keyframe_offset(off.strip).try { |o| stops << {o, decls} }
@@ -576,8 +588,9 @@ module Crysterm
       # Parses a single `prop: value` declaration into *declarations*/*important*
       # (or *variables* for a `--custom` property). Custom-property names are
       # case-sensitive; other names are lower-cased. A trailing `!important`
-      # routes the declaration to the important hash.
-      private def self.parse_declaration(text : String, declarations : Hash(String, String), important : Hash(String, String), ctx : ParseCtx) : Nil
+      # routes the declaration to the important hash. Yields the name of a
+      # property the target hash already holds, before writing it.
+      private def self.parse_declaration(text : String, declarations : Hash(String, String), important : Hash(String, String), ctx : ParseCtx, & : String ->) : Nil
         unless text.includes?(':')
           ctx.warnings << "malformed declaration (missing ':'): #{text.inspect}"
           return
@@ -603,11 +616,13 @@ module Crysterm
         ctx.warnings << "unknown property: #{name.inspect}" unless Properties.known?(name)
         # CSS permits whitespace between `!` and `important` (`red ! important`),
         # so match tolerantly rather than testing a fixed suffix.
+        target = declarations
         if m = value.match(IMPORTANT_RE)
-          important[name] = m.pre_match.rstrip
-        else
-          declarations[name] = value
+          target = important
+          value = m.pre_match.rstrip
         end
+        yield name if target.has_key?(name)
+        target[name] = value
       end
 
       # Trailing `!important` marker, tolerant of interior whitespace (and case),
