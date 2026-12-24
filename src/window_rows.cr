@@ -397,6 +397,23 @@ module Crysterm
         @links.try &.delete(index.to_i32)
       end
 
+      # Turns the cell at *x* into a thin-shadow cell: *glyph* in the color of
+      # the untouched backdrop over a background darkened by *alpha*, the
+      # whole weighted by *opacity* against what was there. Flags are cleared so
+      # the glyph isn't bold/underlined, and like `Cell#char=` it drops the
+      # cluster and link overlays.
+      def shade_with_glyph(x : Int32, glyph : Char, alpha, opacity : Float64 = 1.0) : Nil
+        base = @attrs.unsafe_fetch x
+        shaded = Attr.pack(0_i64, Attr.bg(base), Attr.bg(Colors.blend(base, alpha: alpha)))
+        shaded = Colors.blend(shaded, base, opacity) if opacity < 1.0
+        return if base == shaded && @chars.unsafe_fetch(x) == glyph && grapheme_at?(x).nil?
+        @attrs.unsafe_put x, shaded
+        @chars.unsafe_put x, glyph
+        delete_grapheme x
+        delete_link x
+        mark_dirty x
+      end
+
       # Resets every cell to *attr*/*char* (and drops any grapheme/link
       # overlay). Used to clear a `Plane`'s buffer to its transparent sentinel
       # each frame.

@@ -22,6 +22,21 @@ module Crysterm
     # The plane's own cell buffer (kept the same size as the window).
     getter cells : Array(Window::Row)
 
+    # A shadow band (*color* nil: toward black) or tint falling on a rectangle
+    # of the plane. Where the layer painted nothing there is no color here to
+    # blend: what it falls on is the content beneath the plane.
+    private record Shade, xi : Int32, xl : Int32, yi : Int32, yl : Int32,
+      alpha : Float64, glyph : Char?, color : Int32?
+
+    # The shades recorded since the last `#clear`, in paint order.
+    @shades = [] of Shade
+
+    # Records a shade for `#composite_onto` to apply beneath the cells of the
+    # rectangle that are still unpainted.
+    def shade(xi : Int32, xl : Int32, yi : Int32, yl : Int32, alpha : Float64, *, glyph : Char? = nil, color : Int32? = nil) : Nil
+      @shades << Shade.new(xi, xl, yi, yl, alpha, glyph, color)
+    end
+
     def initialize(@z : Int32, width : Int32, height : Int32)
       @cells = Array(Window::Row).new
       resize width, height
@@ -38,6 +53,7 @@ module Crysterm
     # (Re)builds the buffer to *width*×*height* when the window size changes.
     def resize(width : Int32, height : Int32) : Nil
       return if width == self.width && height == self.height
+      @shades.clear
       @cells = Array(Window::Row).new(height) do
         row = Window::Row.new width
         width.times { row.push CLEAR_ATTR, ' ' }
@@ -48,6 +64,7 @@ module Crysterm
     # Resets every cell to the transparent sentinel — called once per frame,
     # before the layer's widgets render into this plane.
     def clear : Nil
+      @shades.clear
       @cells.each do |row|
         next unless row.dirty # untouched since last clear ⇒ already the sentinel
         row.clear_to CLEAR_ATTR, ' '
@@ -64,6 +81,7 @@ module Crysterm
     # whole plane). Re-folding over an already-folded base would saturate, so the
     # caller must rebuild the base within this rectangle first.
     def composite_onto(base : Array(Window::Row), xi : Int32 = 0, xl : Int32 = Int32::MAX, yi : Int32 = 0, yl : Int32 = Int32::MAX) : Nil
+      composite_shades base, xi, xl, yi, yl unless @shades.empty?
       op = @opacity
       # Constant for the whole composite: decide once, not per cell.
       opaque = op >= 1.0
@@ -147,6 +165,39 @@ module Crysterm
           x += 1
         end
         y += 1
+      end
+    end
+
+    # Applies the recorded shades to *base* within the clip, at every cell the
+    # layer left unpainted, scaled by the plane's opacity.
+    private def composite_shades(base : Array(Window::Row), xi, xl, yi, yl) : Nil
+      rows = {@cells.size, base.size}.min
+      @shades.each do |s|
+        alpha = s.alpha * @opacity.clamp(0.0, 1.0)
+        y1 = {s.yl, yl, rows}.min
+        y = {s.yi, yi, 0}.max
+        while y < y1
+          pa = @cells.unsafe_fetch(y).attrs
+          br = base.unsafe_fetch y
+          x1 = {s.xl, xl, pa.size, br.size}.min
+          x = {s.xi, xi, 0}.max
+          while x < x1
+            if pa.unsafe_fetch(x) == CLEAR_ATTR
+              if glyph = s.glyph
+                br.shade_with_glyph x, glyph, s.alpha, @opacity
+              else
+                under = br.attrs.unsafe_fetch x
+                shaded = (c = s.color) ? Colors.tint(under, c, alpha) : Colors.blend(under, alpha: alpha)
+                if shaded != under
+                  br.attrs.unsafe_put x, shaded
+                  br.mark_dirty x
+                end
+              end
+            end
+            x += 1
+          end
+          y += 1
+        end
       end
     end
   end

@@ -1473,35 +1473,22 @@ module Crysterm
     # So pick the glyph whose *solid* half faces AWAY from the widget: `▄` shadows
     # the top half (bottom-edge shadow), `▀` the bottom, `▐` the left half
     # (right-edge shadow), `▌` the right.
+    #
+    # In a layer, a cell the layer has not painted has nothing to darken: the
+    # plane applies the band to the content beneath it when it folds
+    # (`Plane#shade`).
     # `Rectangle` overload of `#blend_region`.
     def blend_region(alpha, rect : Rectangle, glyph : Char? = nil)
       blend_region alpha, rect.xi, rect.xl, rect.yi, rect.yl, glyph
     end
 
     def blend_region(alpha, xi, xl, yi, yl, glyph : Char? = nil)
+      layer = @target_plane
+      layer.try &.shade(xi, xl, yi, yl, alpha.to_f, glyph: glyph)
       each_region_row(xi, xl, yi, yl) do |line, attrs, x, xend|
         if glyph
-          chars = line.chars
-          has_g = line.has_graphemes?
-          has_l = line.has_links?
           while x < xend
-            base = attrs.unsafe_fetch(x)
-            shadowed = Colors.blend(base, alpha: alpha)
-            # bg = darkened backdrop (the solid shadow half), fg = untouched
-            # backdrop (the glyph half). Flags cleared so the glyph isn't
-            # bold/underlined/etc. Inlined `Cell#set_if_changed`: write + dirty
-            # only on a real change, and (like `Cell#char=`) drop the cluster and
-            # link overlays. A cell carrying a grapheme overlay always counts as
-            # changed.
-            new_attr = Attr.pack(0_i64, Attr.bg(base), Attr.bg(shadowed))
-            if base != new_attr || chars.unsafe_fetch(x) != glyph ||
-               (has_g && !line.grapheme_at?(x).nil?)
-              attrs.unsafe_put(x, new_attr)
-              chars.unsafe_put(x, glyph)
-              line.delete_grapheme(x) if has_g
-              line.delete_link(x) if has_l
-              line.mark_dirty x
-            end
+            line.shade_with_glyph x, glyph, alpha unless layer && attrs.unsafe_fetch(x) == Plane::CLEAR_ATTR
             x += 1
           end
         else
@@ -1509,7 +1496,8 @@ module Crysterm
           # widened once for the whole run instead of per cell.
           x0 = x
           while x < xend
-            attrs.unsafe_put(x, Colors.blend(attrs.unsafe_fetch(x), alpha: alpha))
+            attr = attrs.unsafe_fetch(x)
+            attrs.unsafe_put(x, Colors.blend(attr, alpha: alpha)) unless layer && attr == Plane::CLEAR_ATTR
             x += 1
           end
           line.mark_dirty_range x0, xend - 1
@@ -1526,10 +1514,13 @@ module Crysterm
     end
 
     def tint_region(alpha, color, xi, xl, yi, yl)
+      layer = @target_plane
+      layer.try &.shade(xi, xl, yi, yl, alpha.to_f, color: color)
       each_region_row(xi, xl, yi, yl) do |line, attrs, x, xend|
         x0 = x
         while x < xend
-          attrs.unsafe_put(x, Colors.tint(attrs.unsafe_fetch(x), color, alpha))
+          attr = attrs.unsafe_fetch(x)
+          attrs.unsafe_put(x, Colors.tint(attr, color, alpha)) unless layer && attr == Plane::CLEAR_ATTR
           x += 1
         end
         # One range widening per row rather than a per-cell `mark_dirty`.

@@ -681,16 +681,21 @@ module Crysterm
       pl
     end
 
-    # Runs *block* with the cell buffer temporarily redirected to *buf*, so a
+    # The plane the cell buffer is redirected to (`#with_render_target`).
+    @target_plane : Plane? = nil
+
+    # Runs *block* with the cell buffer temporarily redirected to *pl*, so a
     # widget's ordinary `screen.cell_rows[...]` writes land in a plane instead of
     # the base. Restores the base buffer afterward (the plane is then composited).
-    private def with_render_target(buf : Array(Row), &)
+    private def with_render_target(pl : Plane, &)
       saved = @lines
-      @lines = buf
+      @lines = pl.cells
+      @target_plane = pl
       begin
         yield
       ensure
         @lines = saved
+        @target_plane = nil
       end
     end
 
@@ -700,7 +705,7 @@ module Crysterm
     # applied once at fold time as the plane's opacity. The caller manages
     # `@compositing_layers` around this.
     private def render_members_into_plane(pl : Plane, members : Enumerable(Widget)) : Nil
-      with_render_target(pl.cells) do
+      with_render_target(pl) do
         members.each do |el|
           # A layer member is collected during the base walk but painted here,
           # after it, so a widget can be destroyed in between (a popup `Menu`
