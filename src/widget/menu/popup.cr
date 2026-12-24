@@ -134,9 +134,10 @@ module Crysterm
         return unless @popup_mode
         # Qt's `QMenu#aboutToHide`: fires while the menu is still up, and only on
         # a real dismissal (the guard above already returned for a menu that
-        # isn't popped up).
-        emit ::Crysterm::Event::AboutToHide
+        # isn't popped up). Out of popup mode first: a handler that hides or
+        # destroys the menu comes back here.
         @popup_mode = false
+        emit ::Crysterm::Event::AboutToHide
         close_submenu
         hide
         # Releases the modal grab and detaches the watcher via the session's
