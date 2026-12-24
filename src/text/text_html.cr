@@ -1025,6 +1025,10 @@ module Crysterm
         end
         header ||= body.shift?
         return unless header
+        # The table has as many columns as its widest row: a header cell may
+        # span several (`colspan`), or the header end early.
+        columns = body.max_of?(&.size) || 0
+        header.concat(Array.new(columns - header.size, "")) if header.size < columns
         alignments = aligns.any? ? aligns.map { |a| a || Tput::AlignFlag::Left } : nil
         bs = TextTable.build(header, body, alignments)
         adopt_table_blocks(bs)
