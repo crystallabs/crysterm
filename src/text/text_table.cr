@@ -412,6 +412,16 @@ module Crysterm
       text.starts_with?(v_char)
     end
 
+    # Whether pre-rendered block text is a border row: border glyphs alone.
+    private def self.border_row?(text : String) : Bool
+      tier = Glyphs::Tier::Unicode
+      glyphs = {Glyphs[Glyphs::Role::LineHorizontal, tier],
+                Glyphs[Glyphs::Role::BorderLineTL, tier], Glyphs[Glyphs::Role::JunctionTeeTop, tier], Glyphs[Glyphs::Role::BorderLineTR, tier],
+                Glyphs[Glyphs::Role::JunctionTeeLeft, tier], Glyphs[Glyphs::Role::JunctionCross, tier], Glyphs[Glyphs::Role::JunctionTeeRight, tier],
+                Glyphs[Glyphs::Role::BorderLineBL, tier], Glyphs[Glyphs::Role::JunctionTeeBottom, tier], Glyphs[Glyphs::Role::BorderLineBR, tier]}
+      text.each_char.all? { |c| glyphs.includes?(c) }
+    end
+
     # The trimmed cell texts of data row *block*: what its block remembers
     # of them (`TextBlock#table_cells`), else its text split back
     # (`.split_data_row`).
@@ -909,7 +919,9 @@ module Crysterm
     # *run* — one table's blocks, top border to bottom — rendered afresh for
     # *text_width* (`TextDocument#text_width`), from the grid it shows: the
     # new blocks, whose fragments are what *run*'s should become, or nil
-    # when they already are, or when *run* is not a whole table.
+    # when they already are, or when *run* is not a whole table: raw
+    # `TextCursor` edits can leave text on a border row or past a row's last
+    # cell, which the grid does not show and a rendering of it would drop.
     protected def self.rerender(run : Array(TextBlock), text_width : Int32?) : Array(TextBlock)?
       first = run.first? || return
       tf = first.block_format.table_format || return
@@ -917,9 +929,13 @@ module Crysterm
       data = run.select { |b| data_row?(b.text) }
       return if data.empty?
       rows = data.map { |b| row_cells(b) }
+      return if rows.any? { |cells| cells.size > tf.columns }
       fresh = build_blocks(rows[0], rows[1..], tf.alignments, tf.columns, first.block_format,
         border_char_format(first), available_width(text_width, first.block_format))
       return unless fresh.size == run.size
+      return unless fresh.each_with_index.all? do |b, k|
+                      data_row?(b.text) ? data_row?(run[k].text) : border_row?(run[k].text)
+                    end
       return if fresh.each_with_index.all? { |b, k| b.text == run[k].text }
       fresh
     end

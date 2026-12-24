@@ -94,6 +94,26 @@ describe TextTable do
     doc.to_plain_text.should eq before
   end
 
+  it "keeps text raw edits left on a border row or past a row's last cell at a new width" do
+    doc = TextDocument.new
+    doc.set_markdown "| head |\n| --- |\n| a long cell that wraps |\n| x |"
+    # From the top border into the header row: the rows left are as many as
+    # the rendering of the rest has.
+    hdr = torn_table_of(doc).row_block(0).not_nil!
+    doc.cursor(2, hdr.position + 2).remove_selected_text
+    before = doc.to_plain_text
+    before.should contain "head"
+    doc.text_width = 14
+    doc.to_plain_text.should eq before
+
+    doc = TextDocument.new
+    doc.set_markdown "| head |\n| --- |\n| a long cell that wraps |"
+    row = torn_table_of(doc).row_block(1).not_nil!
+    doc.cursor(row.position + row.size).insert_text("past")
+    doc.text_width = 14
+    doc.to_plain_text.should contain "past"
+  end
+
   it "reads a row as its cells were after undoing a removal that joined it to the row above, past an edit of it" do
     doc = TextDocument.new
     doc.text_width = 12
