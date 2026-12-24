@@ -67,8 +67,9 @@ module Crysterm
       @scroll_top = @main_scroll_top
       @scroll_bottom = @main_scroll_bottom
       unpark_saved_slot
-      restore_cursor if restore_cursor_too
+      # Before the restore, which re-arms the wrap the saved cursor had pending.
       @wrap_pending = false
+      restore_cursor if restore_cursor_too
     end
 
     # 1-based cursor row for a CPR/DECXCPR reply. Under origin mode (DECOM) the

@@ -139,6 +139,13 @@ describe Crysterm::TerminalEmulator do
       emu_row(em, 0).should eq "main"
     end
 
+    it "restores a pending wrap along with the cursor" do
+      em = emu(4, 3)
+      em.feed "abcd\e[?1049h\e[?1049lX"
+      emu_row(em, 0).should eq "abcd"
+      emu_row(em, 1).should eq "X"
+    end
+
     it "leaves a page entered with 47 and restores the main page's cursor" do
       em = emu(10, 4)
       em.feed "main\e[2;3H\e7\e[?47h\e[4;5Halt"
