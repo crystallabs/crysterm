@@ -175,7 +175,7 @@ module Crysterm
         # sentinel would otherwise render an active "Finish".
         last = count > 0 && current_index >= count - 1
 
-        back_button.state = first ? WidgetState::Disabled : WidgetState::Normal
+        back_button.enabled = !first
         next_button.set_content(last ? "Finish" : "Next")
         update!
       end
