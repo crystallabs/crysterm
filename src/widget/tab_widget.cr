@@ -537,13 +537,13 @@ module Crysterm
         end
       end
 
-      # Cycles tabs on a wheel notch over the bar — down/up, both wrapping,
-      # matching a browser tab strip. Returns whether it consumed the notch.
+      # Cycles tabs on a wheel notch over the bar — down or right to the next,
+      # up or left to the previous, both wrapping, matching a browser tab strip. Returns whether it consumed the notch.
       # Accepting the event suppresses the window's default scroll-the-view.
       private def wheel_cycle(e : ::Crysterm::Event::Mouse) : Bool
-        if e.action.wheel_down?
+        if e.action.wheel_down? || e.action.wheel_right?
           next_page
-        elsif e.action.wheel_up?
+        elsif e.action.wheel_up? || e.action.wheel_left?
           previous_page
         else
           return false

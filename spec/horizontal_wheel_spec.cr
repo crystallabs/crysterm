@@ -48,4 +48,50 @@ describe "horizontal wheel" do
     hw_wheel s, ::Tput::Mouse::Action::WheelRight
     box.child_base_x.should eq 1
   end
+
+  it "steps a slider, a scroll bar and a dial: right up, left down" do
+    s = headless_screen(80, 24)
+    slider = Widget::Slider.new parent: s, top: 0, left: 0, width: 20, height: 3, value: 50
+    s.repaint
+    2.times { hw_wheel s, ::Tput::Mouse::Action::WheelRight }
+    hw_wheel s, ::Tput::Mouse::Action::WheelLeft
+    slider.value.should eq 51
+    slider.destroy
+
+    bar = Widget::ScrollBar.new parent: s, top: 0, left: 0, width: 20, height: 3, value: 50
+    s.repaint
+    2.times { hw_wheel s, ::Tput::Mouse::Action::WheelRight }
+    hw_wheel s, ::Tput::Mouse::Action::WheelLeft
+    bar.value.should eq 51
+    bar.destroy
+
+    dial = Widget::Dial.new parent: s, top: 0, left: 0, width: 20, height: 3, value: 50
+    s.repaint
+    2.times { hw_wheel s, ::Tput::Mouse::Action::WheelRight }
+    hw_wheel s, ::Tput::Mouse::Action::WheelLeft
+    dial.value.should eq 51
+  end
+
+  it "steps through the tabs of a tab bar" do
+    s = headless_screen(80, 24)
+    tabs = Widget::TabWidget.new parent: s, top: 0, left: 0, width: 40, height: 8
+    3.times { |i| tabs.add_tab "Tab #{i}", Widget::Box.new }
+    s.repaint
+    bar = tabs.@tab_bar.not_nil!
+    at = ->(action : ::Tput::Mouse::Action) do
+      s.dispatch_mouse ::Tput::Mouse::Event.new(action, ::Tput::Mouse::Button::None, bar.aleft + 1, bar.atop, source: :test)
+    end
+    at.call ::Tput::Mouse::Action::WheelRight
+    tabs.current_index.should eq 1
+    at.call ::Tput::Mouse::Action::WheelLeft
+    tabs.current_index.should eq 0
+  end
+
+  it "dismisses a splash screen" do
+    s = headless_screen(80, 24)
+    sp = Widget::SplashScreen.new parent: s, top: 0, left: 0, width: 30, height: 8
+    s.repaint
+    hw_wheel s, ::Tput::Mouse::Action::WheelLeft
+    s.children.includes?(sp).should be_false
+  end
 end

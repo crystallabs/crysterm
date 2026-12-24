@@ -73,7 +73,8 @@ module Crysterm
         # `dismiss_on_event?`. The flag is re-checked at event time, so it can be
         # toggled after construction.
         on(Crysterm::Event::Mouse) do |e|
-          if dismiss_on_event? && (e.action.down? || e.action.wheel_up? || e.action.wheel_down?)
+          a = e.action
+          if dismiss_on_event? && (a.down? || a.wheel_up? || a.wheel_down? || a.wheel_left? || a.wheel_right?)
             e.accept
             finish
           end

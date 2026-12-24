@@ -222,7 +222,8 @@ module Crysterm
       # `true` when the event was a wheel notch (so callers can `next`).
       #
       # `invert: true` swaps the two (wheel-up decrements) — a vertical
-      # `ScrollBar`, whose value grows downward, wants that.
+      # `ScrollBar`, whose value grows downward, wants that. A horizontal wheel
+      # is not affected: right steps up and left steps down, as in Qt.
       def ranged_wheel(e : ::Crysterm::Event::Mouse, *, invert : Bool = false) : Bool
         if e.action.wheel_up?
           invert ? step_value_down : step_value_up
@@ -230,6 +231,14 @@ module Crysterm
           true
         elsif e.action.wheel_down?
           invert ? step_value_up : step_value_down
+          e.accept
+          true
+        elsif e.action.wheel_right?
+          step_value_up
+          e.accept
+          true
+        elsif e.action.wheel_left?
+          step_value_down
           e.accept
           true
         else
