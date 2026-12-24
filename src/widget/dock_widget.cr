@@ -272,6 +272,14 @@ module Crysterm
         w
       end
 
+      # Forgets the content on every detach, whatever the path — `#widget=`, a
+      # `destroy`, another container taking it — so a later `#widget=` does not
+      # pull it out of its new place.
+      def remove(element)
+        super
+        @dock_content = nil if @dock_content.same?(element)
+      end
+
       # Closes the dock: hides it and emits `Event::Close`.
       def close : Nil
         hide

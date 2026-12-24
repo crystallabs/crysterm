@@ -120,6 +120,13 @@ module Crysterm
           bottom: message_box.height.as?(Int) || 1
       end
 
+      # Forgets the content on every detach, whatever the path, so a later
+      # `#content_widget=` does not pull it out of its new place.
+      def remove(element)
+        super
+        @content_widget = nil if @content_widget.same?(element)
+      end
+
       # Updates the bottom status line (Qt's `showMessage`).
       def show_message(text : String) : Nil
         message_box.set_content text
