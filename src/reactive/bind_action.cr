@@ -77,13 +77,19 @@ module Crysterm
 
     # Ends the action, as `~QAction` does: emits `Event::Destroy`, so the
     # bindings owned through it let go (`Reactive.bind`'s auto-dispose),
-    # ends the event subscriptions of `#bind_checked`/`#bind_enabled`, then
-    # drops every handler on it. Menus and tool bars holding the action
-    # are not told; remove it from them first.
+    # ends the event subscriptions of `#bind_checked`/`#bind_enabled`, drops
+    # every handler on it, leaves its `ActionGroup` and gives up its
+    # shortcuts, whose keys are free again. Menus and tool bars holding the
+    # action are not told; remove it from them first.
     def destroy : Nil
       errors = emit_rescued ::Crysterm::Event::Destroy
       @bound_subs.try &.off
       remove_all_handlers
+      @group.try &.remove_action(self)
+      # A widget still holding the action would install it again when it is
+      # next attached; with no shortcut that registers nothing.
+      self.shortcuts = [] of KeySequence
+      @shortcut_windows.dup.each { |window| uninstall_shortcut window }
       errors.try { |list| raise list.first }
     end
   end

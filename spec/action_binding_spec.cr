@@ -81,6 +81,27 @@ describe "Action#destroy" do
     action.checked?.should be_false
     s.destroy
   end
+
+  it "frees the keys of its shortcuts and leaves its group" do
+    s = headless_screen(40, 8)
+    box = Widget::Box.new parent: s
+    action = Action.new "Kill", parent: box, shortcut: Tput::Key::CtrlK
+    group = ActionGroup.new
+    group << action
+    action.destroy
+    group.actions.empty?.should be_true
+
+    2.times do
+      e = Event::KeyPress.new '\0', Tput::Key::CtrlK
+      s.emit e
+      e.accepted?.should be_false
+      # The widget still lists the action; attaching it again brings no
+      # shortcut back.
+      s.remove box
+      s.append box
+    end
+    s.destroy
+  end
 end
 
 describe "Action#bind_enabled" do
