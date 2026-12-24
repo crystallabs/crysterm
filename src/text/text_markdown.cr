@@ -1645,10 +1645,12 @@ module Crysterm
                       !html_line?(i - 1) && !html_line?(i)
         io << '\n'
         if blank && cf.quote_level > 0 && pf.quote_level == cf.quote_level &&
-           cf.indent > 0 && cf.list_format.nil? && cf.top_margin == 0 && pf.bottom_margin == 0
-          # A list item's later block inside a quote (`> - a\n>\n>   ## H`):
-          # the blank line keeps the quote's `>`, or it would end the
-          # quote and the block would land in a second one.
+           cf.top_margin == 0 && pf.bottom_margin == 0 &&
+           (cf.list_format ? (pf.list_format || pf.indent > 0) : cf.indent > 0)
+          # A list item's later block inside a quote (`> - a\n>\n>   ## H`),
+          # or a later item (`> - a\n>\n> - ***`): the blank line keeps the
+          # quote's `>`, or it would end the quote and the block would land
+          # in a second one.
           io << ("> " * cf.quote_level).rstrip << '\n'
         elsif blank
           io << '\n'
