@@ -1453,24 +1453,26 @@ module Crysterm
         end
         str = collapse_spaces(str)
         return if str.empty?
+        # By byte offset: a char index costs a scan from the start of a text
+        # with non-ASCII.
         pos = 0
-        while p = str.index("~~", pos)
+        while p = str.byte_index("~~", pos)
           ok = if @strike
-                 p == 0 || !str[p - 1].whitespace?
+                 p == 0 || !Char::Reader.new(str, p).previous_char.whitespace?
                else
-                 p + 2 >= str.size || !str[p + 2].whitespace?
+                 p + 2 >= str.bytesize || !Char::Reader.new(str, p + 2).current_char.whitespace?
                end
           unless ok # not a valid delimiter here: keep the tildes literal
-            push_frag str[pos, p + 2 - pos]
+            push_frag str.byte_slice(pos, p + 2 - pos)
             pos = p + 2
             next
           end
-          push_frag str[pos...p]
+          push_frag str.byte_slice(pos, p - pos)
           @strike = !@strike
           @fmt = nil
           pos = p + 2
         end
-        push_frag str[pos..]
+        push_frag str.byte_slice(pos)
       end
 
       # Runs of spaces and tabs in a paragraph line — CommonMark leaves them
