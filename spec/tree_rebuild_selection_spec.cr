@@ -37,4 +37,35 @@ describe "Tree selection across a rebuild" do
   ensure
     s.try &.destroy
   end
+
+  it "keeps the multi-selection on its nodes" do
+    s = headless_screen(40, 12)
+    tree, dirs = tree_of_dirs s, 3,
+      selection_mode: Crysterm::Mixin::ItemView::SelectionMode::MultiSelection
+    tree.add_to_selection 1
+    tree.add_to_selection 2
+
+    tree.expand dirs[0]
+    tree.selected_indices.to_a.sort.map { |i| tree.nodes[i].same? dirs[i - 1] }.should eq [true, true]
+    tree.selected_indices.size.should eq 2
+
+    dirs[0].add "another"
+    tree.remove_node dirs[1]
+    tree.selected_indices.to_a.should eq [3]
+    tree.nodes[3].same?(dirs[2]).should be_true
+  ensure
+    s.try &.destroy
+  end
+
+  it "drops the mark of a node a collapse hides" do
+    s = headless_screen(40, 12)
+    tree, dirs = tree_of_dirs s, 2,
+      selection_mode: Crysterm::Mixin::ItemView::SelectionMode::MultiSelection
+    tree.expand dirs[0]
+    tree.add_to_selection 1
+    tree.collapse dirs[0]
+    tree.selected_indices.empty?.should be_true
+  ensure
+    s.try &.destroy
+  end
 end

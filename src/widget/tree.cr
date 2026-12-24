@@ -357,7 +357,8 @@ module Crysterm
       end
 
       # Re-flattens the visible node hierarchy into the underlying list rows,
-      # preserving the cursor on the same node when it is still visible.
+      # preserving the cursor and the multi-selection on their nodes when still
+      # visible.
       #
       # Protected: every mutator refreshes the view itself, so this is the tree's
       # own plumbing rather than something a caller drives.
@@ -369,6 +370,7 @@ module Crysterm
         end
 
         prev = selected_node
+        marked = @selected_indices.compact_map { |i| @nodes[i]? }
         @nodes.clear
         @node_row.clear
         rows = [] of String
@@ -378,6 +380,9 @@ module Crysterm
         @cursor_row = prev.try { |n| @node_row[n]? || nearest_visible_ancestor(n).try { |anc| @node_row[anc]? } }
         self.items = rows
         @cursor_row = nil
+        # `#items=` drops the multi-selection. It is indexed by row, so a marked
+        # node keeps its mark as long as it is visible.
+        marked.each { |n| @node_row[n]?.try { |i| @selected_indices << i } }
         update!
       end
 
