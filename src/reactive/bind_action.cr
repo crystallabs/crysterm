@@ -8,7 +8,8 @@ module Crysterm
     # checkable menu entry and the `Bool` it stands for (View → Follow
     # cursor). Qt's idiom in two connections — the property's change signal
     # to `setChecked`, `triggered(bool)` to the setter — with the action
-    # owning the binding's lifetime (`Reactive.bind`).
+    # owning the binding's lifetime (`Reactive.bind`). Disposing the
+    # returned binding ends both directions.
     #
     # ```
     # follow = Crysterm::Reactive::Property.new false
@@ -18,8 +19,10 @@ module Crysterm
     # action.trigger      # follow.value is false again
     # ```
     def bind_checked(property : Reactive::Property(Bool)) : Reactive::Binding
-      on(::Crysterm::Event::Triggered) { |e| property.value = e.checked }
-      Reactive.bind(self, property) { self.checked = property.value }
+      triggered = on(::Crysterm::Event::Triggered) { |e| property.value = e.checked }
+      binding = Reactive.bind(self, property) { self.checked = property.value }
+      binding.add_subscription triggered
+      binding
     end
 
     # Keeps `#checked` on *block*'s answer, asked again whenever any of

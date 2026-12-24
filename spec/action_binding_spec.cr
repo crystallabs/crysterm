@@ -22,6 +22,19 @@ describe "Action#bind_checked" do
     follow.value.should be_true
   end
 
+  it "ends both ways when the binding is disposed" do
+    follow = Reactive::Property.new false
+    action = Action.new "Follow", checkable: true
+    binding = action.bind_checked follow
+    binding.dispose
+    follow.value = true
+    action.checked?.should be_false
+    follow.value = false
+    action.trigger
+    action.checked?.should be_true
+    follow.value.should be_false
+  end
+
   it "derives the check from a property, as a radio group over an enum" do
     mode = Reactive::Property.new 0
     group = ActionGroup.new

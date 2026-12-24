@@ -21,6 +21,12 @@ module Crysterm
         @subs.on(property, ::Crysterm::Event::ReactiveChanged) { fire }
       end
 
+      # Ties *subscription* to this binding: `#dispose` ends it too. For the
+      # other direction of a two-way binding (`Action#bind_checked`).
+      protected def add_subscription(subscription : ::EventHandler::Subscription) : Nil
+        @subs.add subscription
+      end
+
       # Hooks auto-dispose to the owner's `Event::Destroy`, routed through
       # `@subs` so `dispose` also unhooks it — a binding disposed early by hand
       # must not leave a dead handler (pinning this binding and everything its
