@@ -77,8 +77,9 @@ module Crysterm
         @item_actions[item] = action
         # Associate this bar with the action and reflect external state changes
         # (Qt's `QAction::changed()`): toggling a checkable action's `checked`
-        # from elsewhere must re-light its button.
+        # from elsewhere must re-light its button, a new text re-label it.
         watch_action(action) do |_e|
+          sync_labels action
           refresh
           update!
           nil
@@ -187,6 +188,15 @@ module Crysterm
       def <<(action : Action) : self
         add_action action
         self
+      end
+
+      # Re-labels *action*'s buttons if its text or icon changed.
+      private def sync_labels(action : Action) : Nil
+        label = action.display_label
+        @item_actions.each do |box, act|
+          next unless act.same?(action) && (i = @item_boxes.index(box))
+          relabel_item i, label unless @commands[i].text == label
+        end
       end
 
       private def activate_action(action : Action) : Nil

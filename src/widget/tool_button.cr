@@ -46,6 +46,9 @@ module Crysterm
       property? auto_raise : Bool = false
 
       @default_action : Action?
+      @action_watch = ::Crysterm::Subscriptions.new
+      # The action text last put on the button (see `#mirror_action_text`).
+      @action_text : String?
       @menu : Menu?
       # Wheel-cycling position over the menu's activatable actions.
       @menu_index : Int32 = 0
@@ -107,14 +110,30 @@ module Crysterm
         @default_action
       end
 
-      # Sets (or clears) the default action, mirroring its text onto the button.
+      # Sets (or clears) the default action, mirroring its text onto the button
+      # now and whenever it changes.
       def default_action=(a : Action?) : Action?
         # Idempotent: re-assigning the same action would re-stamp identical
         # content and request a needless repaint.
         return a if a == @default_action
         @default_action = a
-        self.text = a.text if a && !a.text.empty?
+        @action_text = nil
+        @action_watch.off
+        a.try do |act|
+          mirror_action_text act
+          @action_watch.on(act, ::Crysterm::Event::Changed) { mirror_action_text act }
+        end
         a
+      end
+
+      # Puts *action*'s text, its `&` mnemonic marker resolved away, on the
+      # button. Only when that text is new: the action's other changes leave a
+      # label the application set over it alone.
+      private def mirror_action_text(action : Action) : Nil
+        label = ::Crysterm::Mnemonic.parse(action.text)[0]
+        return if label.empty? || label == @action_text
+        @action_text = label
+        self.text = label
       end
 
       # The popup menu, or `nil`.
@@ -145,8 +164,10 @@ module Crysterm
         m
       end
 
-      # The menu outlives the button; drop the handlers watching it.
+      # The menu and the action outlive the button; drop the handlers watching
+      # them.
       def destroy
+        @action_watch.off
         @menu_watch.off
         super
       end

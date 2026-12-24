@@ -607,6 +607,18 @@ module Crysterm
         end
       end
 
+      # Changes the label of the command at *index*, re-fitting its box; the
+      # items after it re-pack on the next paint.
+      private def relabel_item(index : Int32, text : String) : Nil
+        cmd = @commands[index]
+        cmd.text = text
+        @ritems[index] = clean_tags text
+        cmd.widget.try do |el|
+          el.set_content command_title(cmd)
+          el.width = cmd.width
+        end
+      end
+
       # Installs *cmd*'s global-hotkey handler on the current window, if the bar
       # is attached and the command actually has shortcuts + a callback. Idempotent:
       # `Subscription#on` cancels any prior handler first, so a re-install after
