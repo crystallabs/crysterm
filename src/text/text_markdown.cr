@@ -1474,10 +1474,12 @@ module Crysterm
       # in the text and expects the renderer to collapse them, as a browser
       # does for the HTML renderers' output. A soft break arrives here as a
       # space too (`walk`), so a wrapped line joins its successor with one.
-      SPACE_RUN = /[ \t]+/
+      # A line break in the text itself comes from an entity (`&#10;`), and a
+      # block's text holds none.
+      SPACE_RUN = /[ \t\r\n\x{2029}]+/
 
       # *str* with its whitespace collapsed the way a browser renders a
-      # paragraph: every run of spaces and tabs becomes one space, and a
+      # paragraph: every `SPACE_RUN` becomes one space, and a
       # space that would open the block or follow one already emitted (by
       # the preceding inline node — `**a**   b` arrives as `a` and `   b`)
       # is dropped. Code spans and code blocks bypass this (`push_frag` and
