@@ -396,13 +396,13 @@ module Crysterm
     end
 
     # Normalizes cell content on its way into a pre-rendered block: collapses
-    # '\n' to a space so the block never contains the block separator, and maps
+    # a line break to a space so the block never contains the block separator, and maps
     # a v_char inside the content to *v_to* (the build path passes '|') so grid
     # recovery (`split_data_row`) never mistakes it for a column boundary. The
     # single sanitize point for both the importers and the editing ops (which
     # reach it through `build_blocks`).
     protected def self.sanitize_cell(s : String, v_to : Char) : String
-      s = s.gsub('\n', ' ')
+      s = TextDocument.normalize_line_breaks(s).gsub('\n', ' ')
       s = s.gsub(v_char, v_to) if s.includes?(v_char)
       s
     end
@@ -1175,6 +1175,8 @@ module Crysterm
             @document.apply_char_format(pos + off, pos + off + f.size, f.format)
             off += f.size
           end
+          # The row's cells, where its text would not read back as them.
+          b.table_cells_entry.try { |entry| @document.set_table_cells(pos, entry) }
           pos += b.size + 1
         end
       end
