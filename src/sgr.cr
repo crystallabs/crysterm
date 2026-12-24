@@ -92,8 +92,12 @@ module Crysterm
           flags |= Attr::BOLD
         when 3 # italic
           flags |= Attr::ITALIC
-        when 4 # underline
-          flags |= Attr::UNDERLINE
+        when 4 # underline; `4:0` is its off form, `4:1`..`4:5` its styles
+          if colon && param_at(src, term + 1, finish)[0] == 0
+            flags &= ~Attr::UNDERLINE.to_i64
+          else
+            flags |= Attr::UNDERLINE
+          end
         when 5 # blink
           flags |= Attr::BLINK
         when 7 # reverse
