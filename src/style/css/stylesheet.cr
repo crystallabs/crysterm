@@ -395,7 +395,7 @@ module Crysterm
       private def self.combine_selectors(parents : Array(String), child : String) : Array(String)
         # Top-level commas only: one inside a functional pseudo's argument list
         # (`:has(.a, .b)`) or a quoted attribute value belongs to its selector.
-        children = Selectors.split_top_level(child, ',').map(&.strip).reject(&.empty?)
+        children = Selectors.split_top_level(child, ',').map { |part| Selectors.normalize(part.strip) }.reject(&.empty?)
         return children if parents.empty?
         combined = [] of String
         parents.each do |parent|

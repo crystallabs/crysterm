@@ -48,6 +48,71 @@ module Crysterm
         end
       end
 
+      # Canonical spelling of one *selector*, which every later step reads:
+      # each run of whitespace is a single space, so a descendant combinator
+      # spelled as a line break or a tab is recognized like a space, and an
+      # attribute selector holds no optional whitespace and a lower-case name
+      # (`[ Checked ]` is `[checked]`), so it reads as the token a changed
+      # attribute is looked up by. Quoted spans are copied verbatim.
+      def self.normalize(selector : String) : String
+        return selector if canonical?(selector)
+        n = selector.size
+        String.build do |io|
+          i = 0
+          while i < n
+            case ch = selector[i]
+            when '"', '\''
+              stop = skip_string(selector, i)
+              io << selector[i...stop]
+              i = stop
+            when '['
+              stop = skip_balanced(selector, i, '[', ']')
+              io << normalize_attribute(selector[i...stop])
+              i = stop
+            when .whitespace?
+              io << ' '
+              i += 1
+              while i < n && selector[i].whitespace?
+                i += 1
+              end
+            else
+              io << ch
+              i += 1
+            end
+          end
+        end
+      end
+
+      # Whether `.normalize` has nothing to do: no attribute selector, and no
+      # whitespace but single spaces.
+      private def self.canonical?(selector : String) : Bool
+        space = false
+        selector.each_char do |ch|
+          return false if ch == '['
+          if ch == ' '
+            return false if space
+            space = true
+          else
+            return false if ch.whitespace?
+            space = false
+          end
+        end
+        true
+      end
+
+      # `[ name op value flag ]`, each part but the name optional.
+      ATTRIBUTE_PARTS = /\A\[\s*([^\s~|^$*=\]]+)\s*(?:([~|^$*]?=)\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s\]]+)\s*([^\]]*?)\s*)?\]\z/m
+
+      # One attribute selector without its optional whitespace; *text* itself
+      # when it has no recognized form.
+      private def self.normalize_attribute(text : String) : String
+        return text unless m = text.match(ATTRIBUTE_PARTS)
+        name = m[1].downcase
+        return "[#{name}]" unless op = m[2]?
+        flag = m[4]?.presence
+        "[#{name}#{op}#{m[3]}#{" #{flag}" if flag}]"
+      end
+
       # The *selector* as handed to the `html5` engine: every presence-only
       # attribute selector (`[checked]`, no `=`) is followed by an empty
       # comment, `[checked]/**/`.
