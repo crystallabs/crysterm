@@ -425,4 +425,20 @@ describe Crysterm::Widget::Chat::Transcript do
     rows = (0...8).map { |y| row_text(s, y).strip.split.last? }
     rows.should eq ["10%", "50%", "100%", "head", "b1", "b2", "b3", "done"]
   end
+
+  it "toggles no entry for a click on its border" do
+    s = headless_screen(60, 20)
+    t = Transcript.new parent: s, top: 0, left: 0, width: 50, height: 6, collapse_threshold: 1,
+      style: Crysterm::Style.new(border: true)
+    6.times { |i| t.append :tool_result, "h#{i}\nb\nc" }
+    s.repaint
+    t.scroll_to 2
+    s.repaint
+    was = t.entries.map(&.collapsed)
+    click s, 5, 0
+    click s, 5, 5
+    t.entries.map(&.collapsed).should eq was
+    click s, 5, 1
+    t.entries.map(&.collapsed).should_not eq was
+  end
 end

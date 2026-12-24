@@ -525,7 +525,9 @@ module Crysterm
         # `… +N lines` marker) toggles it.
         def handle_chat_mouse(e : ::Crysterm::Event::Mouse)
           return unless e.action.down? && e.button.left?
-          row = @child_base + e.local_y
+          y = e.local_y
+          return if y < 0 || y >= visible_content_rows
+          row = (@lpos.try(&.base) || @child_base) + y
           rtof = @wrapped_lines.rtof
           return if row < 0 || row >= rtof.size
           fake = rtof[row]
