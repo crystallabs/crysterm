@@ -363,7 +363,7 @@ module Crysterm
           pos = close ? close + 1 : n
           decls = {} of String => String
           ignore = {} of String => String
-          decl_text.split(';').each do |d|
+          Selectors.split_top_level(decl_text, ';').each do |d|
             d = d.strip
             next if d.empty?
             # Declared again: the later value takes the later place.
@@ -377,7 +377,8 @@ module Crysterm
         (ctx.keyframes[name] ||= [] of KeyframeDef) << {media, stops.sort_by!(&.[0])}
       end
 
-      # `from`=0, `to`=1, `NN%`=NN/100.
+      # `from`=0, `to`=1, `NN%`=NN/100. Anything else, a percentage outside
+      # 0-100 included, is no keyframe selector and is ignored, per CSS.
       private def self.keyframe_offset(s : String) : Float64?
         # `from`/`to` are CSS keywords, so case-insensitive (`From`/`TO` are
         # valid keyframe selectors); fold before comparing.
@@ -385,7 +386,10 @@ module Crysterm
         when "from" then 0.0
         when "to"   then 1.0
         else
-          s.ends_with?('%') ? s[0...-1].to_f?.try(&./(100.0)) : nil
+          return unless s.ends_with?('%')
+          percent = s[0...-1].to_f?
+          # The range test also turns away a `nan%`, which has no order.
+          percent / 100.0 if percent && 0.0 <= percent <= 100.0
         end
       end
 
