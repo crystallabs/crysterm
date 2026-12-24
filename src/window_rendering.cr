@@ -980,6 +980,8 @@ module Crysterm
         damage_full_composite
       end
 
+      emit Crysterm::Event::Composited
+
       # Only split the frame clock into its render/draw/flush parts when someone
       # actually reads the figures. A `Widget::FPS` overlay (or a benchmark) arms
       # `@metrics_observed` the first time it reads a metric getter — including

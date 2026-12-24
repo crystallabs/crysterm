@@ -323,6 +323,12 @@ module Crysterm
     # Emitted at the beginning of rendering/drawing.
     event PreRender
 
+    # Emitted by a `Window` between composing a frame and sending it: every
+    # widget's geometry is this frame's, and nothing has reached the terminal.
+    # Where a listener has cells sent again (`Window#invalidate_region`) with
+    # the frame that needs them.
+    event Composited
+
     # Emitter at the end or rendering/drawing.
     event Rendered
 

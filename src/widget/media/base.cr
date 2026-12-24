@@ -937,7 +937,7 @@ module Crysterm
 
     # Minimal *single post-render listener* lifecycle for image backends whose
     # pixels live outside Crysterm's cell buffer but — unlike `Media::ScreenOverlay`
-    # — don't need the erase-on-move (`PreRender`) half or `@last_drawn`
+    # — don't need the erase-on-move (`Composited`) half or `@last_drawn`
     # cell-rectangle tracking:
     #
     # * `Media::Ueberzug` — an override-redirect helper window that stays on top,

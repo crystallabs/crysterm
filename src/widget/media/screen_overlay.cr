@@ -11,10 +11,10 @@ module Crysterm
     # `Media::Overlay` (w3m):
     #
     # * the listener-wrapper ivars (`@listener_screen` and `@ev_rendered` from
-    #   `Media::WindowListener`, plus `@ev_prerender`) and the `@last_drawn`
+    #   `Media::WindowListener`, plus `@ev_composited`) and the `@last_drawn`
     #   cell rectangle,
     # * `#register_overlay_listeners`/`#teardown_overlay_listeners`, adding and
-    #   removing the `PreRender` (erase-on-move) and `Rendered`
+    #   removing the `Composited` (erase-on-move) and `Rendered`
     #   (repaint-on-top) listeners in a fixed order,
     # * `#invalidate_old_position` and `#clear_overlay`, driven by
     #   `#overlay_rect` (cell rectangle this widget occupies — `Media::Graphics`
@@ -34,12 +34,12 @@ module Crysterm
       # `@listener_screen`, `@ev_rendered`, the one-shot wiring guard, the
       # `Attached`/`Reparented`/`Detached` triple and the deferred
       # re-registration all come from here; this module adds the erase-on-move
-      # (`PreRender`) half, the `@last_drawn` rectangle, and the extra
+      # (`Composited`) half, the `@last_drawn` rectangle, and the extra
       # `Hide`/`Show`/`Destroy` hooks on top via the module's three seams.
       include Media::WindowListener
 
       # The erase-on-move wrapper — the half `Media::RenderHook` does not have.
-      @ev_prerender : ::EventHandler::Subscription?
+      @ev_composited : ::EventHandler::Subscription?
 
       # Cell rectangle (`{xi, yi, w, h}`) the overlay was last painted at, used to
       # detect movement/resize so the old position can be cleared.
@@ -47,25 +47,26 @@ module Crysterm
 
       # Scratch `RenderedGeometry` reused by `#invalidate_old_position`, since
       # `coords` with no `into:` allocates a fresh one every window render. Safe
-      # to reuse: `PreRender` fires and fully returns (consuming its coords
+      # to reuse: `Composited` fires and fully returns (consuming its coords
       # synchronously into a plain `Tuple`) before the next pass, so the value is
       # never held across a yield point.
       @overlay_lpos : RenderedGeometry = RenderedGeometry.new
 
-      # Registers the erase-on-move (`PreRender`) and repaint-on-top (`Rendered`)
+      # Registers the erase-on-move (`Composited`) and repaint-on-top (`Rendered`)
       # listeners on *s*, in that order, and remembers *s* + the wrappers; also
       # wires this widget's own lifecycle hooks (once).
       protected def register_overlay_listeners(s : ::Crysterm::Window)
         @listener_screen = s
-        @ev_prerender = s.on(::Crysterm::Event::PreRender) { invalidate_old_position }
+        # Not `PreRender`: there a scrolled ancestor's `lpos` still carries the
+        # previous frame's scroll base, and a widget the scroll moves resolves
+        # to where it was.
+        @ev_composited = s.on(::Crysterm::Event::Composited) { invalidate_old_position }
         # `#redraw_image` is the whole `Rendered` half: erase-or-repaint, decided
         # post-frame from ONE coords resolution.
         #
-        # After the frame's cells are flushed the layout is final — a scrolled
-        # ancestor's `lpos` now carries THIS frame's scroll base, whereas
-        # `PreRender` still saw the previous frame's and resolves coords for a
-        # widget that just scrolled out. So the "no longer drawable" case is
-        # decided there: a painted graphic with no drawable rect is cleared
+        # The "no longer drawable" case is decided there too, for a widget
+        # hidden while the frame was being written: a painted graphic with no
+        # drawable rect is cleared
         # (`#clear_overlay` schedules the render re-emitting the invalidated
         # cells; a Kitty layer is deleted via `#overlay_cleared`), and the very
         # same rect that survives the check is what gets painted — a separate
@@ -137,12 +138,12 @@ module Crysterm
 
       # Removes the listeners registered above and forgets the window: the
       # erase-on-move half here, then the shared `Rendered`/`@listener_screen`
-      # tail. Nothing observes `@ev_prerender` in between, so clearing it before
+      # tail. Nothing observes `@ev_composited` in between, so clearing it before
       # rather than after the `Rendered` `off` is immaterial.
       protected def teardown_overlay_listeners
         return unless @listener_screen
-        @ev_prerender.try &.off
-        @ev_prerender = nil
+        @ev_composited.try &.off
+        @ev_composited = nil
         forget_listener_screen
       end
 
@@ -175,7 +176,7 @@ module Crysterm
         rect
       end
 
-      # Before this frame's cells are composited: if moved since the last paint,
+      # Before this frame's cells are sent: if moved since the last paint,
       # force re-emit of the previous region's cells so the terminal's text
       # rendering covers the overlay left there. Deliberately not an explicit
       # clear — a re-emitted cell covers stale pixels without the black smears an
@@ -193,7 +194,7 @@ module Crysterm
         # run the clear path once (`@last_drawn = nil` stops it re-running
         # every frame); scrolling back in / re-showing repaints via
         # `#redraw_image`, since `#overlay_cleared` drops the emit-skip key.
-        # No explicit `s.update`: inside `PreRender` the ongoing pass flushes
+        # No explicit `s.update`: inside `Composited` the ongoing pass flushes
         # the invalidated cells.
         if rect.nil?
           overlay_cleared s

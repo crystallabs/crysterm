@@ -1404,9 +1404,11 @@ runs (`Window#repaint` builds one synchronously, on the calling fiber):
 3. Walks the window's direct children in order and calls `paint` on each, which
    recursively renders their children. Each widget paints itself into `@lines`.
 4. Optionally merges border junctions (when `border_junctions` is on).
-5. Calls **`draw`**, which compares the new buffer to what is on the terminal and
+5. Emits `Event::Composited`: the frame is laid out and composed, and nothing of
+   it has been sent.
+6. Calls **`draw`**, which compares the new buffer to what is on the terminal and
    emits only the differences.
-6. Emits `Event::Rendered`.
+7. Emits `Event::Rendered`.
 
 Because children are painted in order and later widgets overwrite earlier cells,
 this is effectively a [painter's algorithm](https://en.wikipedia.org/wiki/Painter%27s_algorithm).
