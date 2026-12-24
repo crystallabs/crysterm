@@ -545,6 +545,7 @@ module Crysterm
 
         # Whether *entry*'s raw body exceeds `#collapse_threshold`.
         private def body_over_threshold?(entry : Entry) : Bool
+          return body_lines(entry).size > @collapse_threshold if entry.text.includes?('\r')
           entry.text.count('\n') + 1 > @collapse_threshold
         end
 
@@ -627,7 +628,9 @@ module Crysterm
               if markdown
                 ::Crysterm::TextDocumentFragment.from_markdown(entry.text).to_tags(palette).split('\n')
               else
-                entry.text.split('\n')
+                # A `\r` (a progress bar's, a CRLF text's) breaks the line in
+                # the widget's content too, so it must count as a line here.
+                ::Crysterm::TextDocument.normalize_line_breaks(entry.text).split('\n')
               end
             entry.cache_body(lines, markdown, palette)
           end

@@ -412,4 +412,17 @@ describe Crysterm::Widget::Chat::Transcript do
     pal.code_bg.should_not be_nil
     Attr.bg(code.attr).should eq Attr.pack_color(pal.code_bg.not_nil!)
   end
+
+  it "keeps its rows in step with its content over a body with carriage returns" do
+    s = headless_screen(60, 20)
+    t = Transcript.new parent: s, top: 0, left: 0, width: 50, height: 12, collapse_threshold: 3
+    t.append :tool_result, "10%\r50%\r100%"
+    t.append :tool_result, "head\nb1\nb2\nb3", collapsed: true
+    t.append :notice, "done"
+    s.repaint
+    t.toggle_collapse 1
+    s.repaint
+    rows = (0...8).map { |y| row_text(s, y).strip.split.last? }
+    rows.should eq ["10%", "50%", "100%", "head", "b1", "b2", "b3", "done"]
+  end
 end
