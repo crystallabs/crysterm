@@ -46,6 +46,13 @@ describe Crysterm::TextOutline do
       s.slug("Other").should eq "other"
     end
 
+    it "keeps clear of a heading whose own slug is a repeat's" do
+      s = TextOutline::Slugger.new
+      ["a", "a-1", "a", "a-1"].map { |t| s.slug(t) }.should eq ["a", "a-1", "a-2", "a-1-1"]
+      s = TextOutline::Slugger.new
+      ["a", "a", "a-1", "a"].map { |t| s.slug(t) }.should eq ["a", "a-1", "a-1-1", "a-2"]
+    end
+
     it "disambiguates headings that differ only in dropped characters" do
       s = TextOutline::Slugger.new
       s.slug("API").should eq "api"

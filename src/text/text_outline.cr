@@ -47,7 +47,7 @@ module Crysterm
 
     # Generates slugs unique within one document: a repeat of an already-issued
     # slug gets `-1`, `-2`, … appended, as github.com does for repeated
-    # headings.
+    # headings, past any that a heading has of its own (`a`, `a-1`, `a`).
     #
     # Uniqueness is inherent to a single outline pass rather than something
     # callers reproduce, which is what keeps anchors stable: `TextDocument#outline`
@@ -57,14 +57,18 @@ module Crysterm
     # for the rules to drift.)
     class Slugger
       def initialize
-        @used = Hash(String, Int32).new(0)
+        # The slugs issued, each with the last number appended to it.
+        @used = {} of String => Int32
       end
 
       def slug(text : String) : String
         base = TextOutline.slug(text)
-        n = @used[base]
-        @used[base] = n + 1
-        n == 0 ? base : "#{base}-#{n}"
+        res = base
+        while @used.has_key?(res)
+          res = "#{base}-#{@used[base] += 1}"
+        end
+        @used[res] = 0
+        res
       end
     end
   end
