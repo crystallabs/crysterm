@@ -66,6 +66,14 @@ module Crysterm
       !@_drag.nil?
     end
 
+    # Whether *sess* is still the gesture in flight. Any drag event's handler
+    # may end the drag it is told about (`#drag_cancel`, or destroying the
+    # source), so every step after an emit asks this before going on: the
+    # source has had its `DragEnd`, and nothing may follow it.
+    private def drag_live?(sess : DragSession) : Bool
+      @_drag.same? sess
+    end
+
     # Begins a drag with *source* as the dragged widget. *x*/*y* are absolute
     # cell coordinates of the anchor (the pointer for mouse; the source's
     # top-left for keyboard). *action* seeds the negotiation (from modifier keys
@@ -94,6 +102,7 @@ module Crysterm
       @_drag = sess
 
       source.emit ::Crysterm::Event::DragStart, sess
+      return sess unless drag_live? sess
 
       # A transfer source (doesn't self-move) gets a floating ghost.
       if drag_ghost? && sensor.mouse? && !source.drag_repositions?
@@ -117,11 +126,13 @@ module Crysterm
     # modifier keys, move the anchor, let the source react (`Drag` → e.g.
     # reposition), float the ghost, then re-evaluate and re-ask the drop target.
     def drag_motion(sess : DragSession, x : Int32, y : Int32, shift = false, ctrl = false) : Nil
+      return unless drag_live? sess
       sess.data.action = drag_action_for shift, ctrl, default_supported_action(sess.data.supported)
       sess.moved = true if x != sess.x || y != sess.y
       sess.x = x
       sess.y = y
       sess.source.emit ::Crysterm::Event::Drag, pooled_drag_event(sess)
+      return unless drag_live? sess
       move_ghost sess
       retarget_over sess, widget_at(x, y, skip: sess.source)
       update
@@ -170,6 +181,7 @@ module Crysterm
       sess.y += dy
       src = sess.source
       src.emit ::Crysterm::Event::Drag, sess
+      return unless drag_live? sess
       # Re-sync the anchor to the source's ACTUAL (clamped) position. The
       # reposition handler clamps `left`/`top` to the parent's bounds, but
       # `sess.x`/`sess.y` above accumulate freely: without this, once the widget
@@ -188,10 +200,15 @@ module Crysterm
     private def retarget(sess : DragSession, t : Widget?) : Nil
       old = sess.target
       return if t == old
+      # Cleared first, so a handler that cancels the drag here does not have
+      # *old* told of the leave twice.
+      sess.target = nil
       old.try &.emit ::Crysterm::Event::DragLeave, sess
+      return unless drag_live? sess
       sess.target = t
       if t
         t.emit ::Crysterm::Event::DragEnter, sess
+        return unless drag_live? sess
         announce "Over #{describe t}"
       end
     end
@@ -207,10 +224,11 @@ module Crysterm
 
     # Re-evaluate the drop target: point the session at *t* and immediately
     # re-ask it to accept. Every place that changes the target must re-ask the
-    # new one, so the two always go together.
+    # new one, so the two always go together. A no-op once the drag has ended.
     private def retarget_over(sess : DragSession, t : Widget?) : Nil
+      return unless drag_live? sess
       retarget sess, t
-      over sess
+      over sess if drag_live? sess
     end
 
     # Steps keyboard focus one widget (*forward* or back), retargets the drag's
@@ -223,8 +241,10 @@ module Crysterm
 
     # Commits the drag at the current target. An accepting target receives a
     # `Drop`; the source always receives a `DragEnd` reporting success so a Move
-    # source can remove the original (a Copy source keeps it).
+    # source can remove the original (a Copy source keeps it). A no-op for a
+    # drag that has already ended.
     def drag_release(sess : DragSession) : Nil
+      return unless drag_live? sess
       @_drag = nil
       @_drag_button = nil
       remove_ghost
@@ -247,8 +267,11 @@ module Crysterm
       update
     end
 
-    # Cancels the drag (e.g. Escape) without dropping.
+    # Cancels the drag (e.g. Escape) without dropping. A drag event's handler
+    # may call it, a `DragStart` one to refuse the drag; a no-op for a drag
+    # that has already ended.
     def drag_cancel(sess : DragSession) : Nil
+      return unless drag_live? sess
       @_drag = nil
       @_drag_button = nil
       remove_ghost

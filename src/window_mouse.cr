@@ -591,6 +591,8 @@ module Crysterm
         in_place = false
         if drag.discrete?
           retarget_over drag, widget_at(ev.x, ev.y, skip: drag.source)
+          # A target's handler may have cancelled the drag.
+          return true unless drag_live? drag
           # Lifted and dropped on the same cell with the pointer never moved
           # between: the two presses were a click on the widget after all.
           in_place = !drag.moved? && ev.x == drag.x && ev.y == drag.y
