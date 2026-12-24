@@ -19,25 +19,28 @@ module Crysterm
       @row_offset = 0
       @row_index = 0
       @last_row_index = 0
-      # The previous *arranged* child this frame, whether or not it rendered.
-      # `#flow_place` normally chains off the last *rendered* child, but one that
-      # was placed yet produced no `lpos` (e.g. scroll-clipped above the viewport)
-      # would break the chain and collapse every later child to the interior
-      # origin; the immediate predecessor lets it continue off assigned geometry.
+      # The previous *arranged* child this frame, whatever its extent.
       @prev_el : Widget? = nil
-      # The most recently *rendered* child this frame — the one `#flow_place`
-      # chains the next child's left edge off. Maintained incrementally instead
-      # of rescanning `children` backwards per child (which re-walked any run of
-      # non-rendering predecessors, making the pass O(n²) for a `SkipWidget` run
-      # or a fully scroll-clipped flow).
+      # The most recently arranged child of non-zero extent this frame — the one
+      # `#flow_place` chains the next child's left edge off. It need not have
+      # been drawn: a child scrolled out of view holds its place in the flow.
+      # Maintained incrementally instead of rescanning `children` backwards per
+      # child.
       #
-      # Only children this engine actually arranged and that produced a
-      # non-empty rectangle land here, so out-of-band chrome is excluded for
-      # free: a `background-image` layer (`layout_excluded?`) or a border label /
-      # bound scroll bar (`layout_chrome?`) carries a real full-interior or
-      # pinned `lpos` yet is never arranged, and chaining a flow child off its
-      # rect instead of the row's left edge is exactly the bug this excludes.
-      @last_rendered : Widget? = nil
+      # Only children this engine actually arranged land here, so out-of-band
+      # chrome is excluded for free: a `background-image` layer
+      # (`layout_excluded?`) or a border label / bound scroll bar
+      # (`layout_chrome?`) carries a real full-interior or pinned `lpos` yet is
+      # never arranged, and chaining a flow child off its rect instead of the
+      # row's left edge is exactly the bug this excludes.
+      @last_placed : Widget? = nil
+
+      # Scratch for `#natural_geometry`.
+      @natural_geometry = RenderedGeometry.new
+
+      # Ceiling of the row cursor, in cells: beyond any real layout, and far
+      # enough below `Int32::MAX` that a child's position and size add up.
+      ROW_OFFSET_LIMIT = (Int32::MAX // 4).to_i64
 
       # `#spacing`, clamped per arrange: the horizontal inter-child gap within
       # a row and the vertical gap between rows.
@@ -49,7 +52,7 @@ module Crysterm
         @row_index = 0
         @last_row_index = 0
         @prev_el = nil
-        @last_rendered = nil
+        @last_placed = nil
         @sp_h = clamped_spacing @spacing, interior.width
         @sp_v = clamped_spacing @spacing, interior.height
         before_flow container
@@ -127,16 +130,11 @@ module Crysterm
           # won't see its `lpos` this frame.
           render_or_defer el
           @prev_el = el
-          # A deferred child's `lpos` holds the previous frame's rect, or none
-          # on its first frame; either way it *is* recorded here and is
-          # rejected by `#flow_place`'s `deferred_this_frame?` term instead,
-          # so its successor chains off its assigned geometry rather than
-          # off an earlier child, over it.
-          @last_rendered = el if rendered?(el) || deferred_this_frame?(el)
+          @last_placed = el if occupies_space?(el)
         end
         after_flow
         @prev_el = nil
-        @last_rendered = nil
+        @last_placed = nil
       end
 
       # Hook run once before the loop (e.g. `Grid` precomputes its uniform
@@ -185,41 +183,30 @@ module Crysterm
       # overflow `interior`'s width. When `high_width > 0` (grid mode) each child
       # is snapped to a uniform column of that width.
       protected def flow_place(container : Widget, el : Widget, i : Int32, interior : RenderedGeometry, high_width : Int32) : Nil
-        xi = interior.xi
         width = interior.width
 
         # Make children shrink_to_fit so a missing dimension (e.g. height) is
         # computed for them at render time.
         el.shrink_to_fit = true
 
-        # Chain off the previous child's outer right edge. `llp.xl` is its drawn
-        # (margin-inset) edge, so add back its right margin; `el` self-offsets by
-        # its own left margin during render, giving adjacent children
+        # Chain off the previous child's outer right edge: its assigned left
+        # edge and size plus both its margins; `el` self-offsets by its own left
+        # margin during render, giving adjacent children
         # `last.margin.right + el.margin.left` separation (additive — no CSS
         # margin-collapsing).
         #
-        # If nothing rendered before `i` but the immediate predecessor *was*
-        # placed (scroll-clipping nil'd its `lpos`), chain off its assigned
-        # geometry; otherwise a scrolled flow blanks as every child re-piles at
-        # (0, 0). Only a genuine absence of a predecessor falls through to origin.
-        # A deferred (z-indexed) predecessor's `lpos` is only refreshed later,
-        # during plane compositing, so from frame 2 on it still holds the
-        # PREVIOUS frame's rect — chaining off it would lag successors one
-        # frame behind any geometry change. Fall through to the assigned-
-        # geometry branch instead (in steady state both compute the same left:
-        # `occupied_width` reads a shrink-to-fit child's drawn width, so even
-        # an auto-sized deferred predecessor chains at its real extent).
+        # The assigned geometry, not the drawn rect: that one is shifted by the
+        # scroll position, clipped to the viewport (`nil` when wholly outside
+        # it), nudged by a state's offset, and a frame old for a deferred
+        # (z-indexed) child — none of which moves the flow. Only an auto width
+        # is read off the drawn rect (`occupied_width`).
         # The x position is threaded as a LOCAL through the chain and the
         # grid snap, so the intermediate values never reach the change-guarded
         # writer — each such write costs a full `update` ancestor walk plus a
         # `Move` emit. Every branch commits through the coalescing
         # `#place_child` layout write instead (one walk, one emit for both
         # axes; sizes stay unmanaged/`nil`, flow children keep their own).
-        if (last = @last_rendered) && !deferred_this_frame?(last) &&
-           (llp = rendered_geometry(last))
-          left = (llp.xl.to_i64 + last.mright - xi + @sp_h).clamp(0_i64, width.to_i64).to_i32
-          last_drawn = llp.width
-        elsif (last = @prev_el)
+        if last = @last_placed || @prev_el
           last_drawn = occupied_width last
           # Widen the chain sum to Int64 and clamp to the interior so a
           # pathological predecessor extent can't overflow the checked Int32
@@ -273,9 +260,10 @@ module Crysterm
           # on the row we're leaving, and start a new row. `row_tallest` scans
           # `[@row_index, i)` — strictly `el`'s predecessors — so no write to
           # `el` can feed back into the row height it measures.
-          # Clamp the row height to the interior so a pathological child
-          # can't overflow the checked Int32 `@row_offset` accumulation.
-          @row_offset += (row_tallest(container, @row_index, i).to_i64 + @sp_v).clamp(0_i64, interior.height.to_i64).to_i32
+          # Accumulated in Int64 and capped, so a pathological child can't
+          # overflow the Int32 `@row_offset`. Not capped at the interior: the
+          # rows of a scrollable container continue below it.
+          @row_offset = (@row_offset.to_i64 + row_tallest(container, @row_index, i) + @sp_v).clamp(0_i64, ROW_OFFSET_LIMIT).to_i32
           @last_row_index = @row_index
           @row_index = i
           left = 0
@@ -292,35 +280,21 @@ module Crysterm
       end
 
       # Tallest *outer* height among the arranged children in `[from, to)`, used
-      # to advance `@row_offset` on wrap. A rendered child contributes its drawn
-      # rect height; a placed-but-unrendered (scroll-clipped) one contributes its
-      # assigned `aheight`, both plus vertical margin. Without that fallback the
-      # cursor stalls at 0 for a fully-clipped row, re-piling later rows onto it.
+      # to advance `@row_offset` on wrap: each child's `#occupied_height` plus
+      # its vertical margin, in view or not — a row has the same height wherever
+      # the container is scrolled to.
       # A `layout_suppressed?` child is excluded entirely: within one arrange pass
-      # suppressed == skipped-this-frame (SkipWidget/StopRendering), and its
-      # `aheight` fallback would otherwise inflate the row by a widget that never
-      # renders. Scroll-clipped children stay counted — their `#_render` ran and
-      # cleared the flag even though it produced no `lpos`.
+      # suppressed == skipped-this-frame (SkipWidget/StopRendering), and it
+      # would otherwise inflate the row by a widget that never renders.
       protected def row_tallest(container : Widget, from : Int32, to : Int32) : Int32
-        # Accumulated in Int64 and saturated on return: a drawn rect whose far
-        # edge saturated at `Int32::MAX`, or a raw `aheight`, plus the margin
-        # exceeds Int32.
+        # Accumulated in Int64 and saturated on return: a raw `aheight` plus
+        # the margin exceeds Int32.
         tallest = 0_i64
         j = from
         while j < to
           el = container.children[j]
           if arrangeable?(el) && !el.layout_suppressed?
-            eh =
-              if !deferred_this_frame?(el) && (lp = rendered_geometry(el))
-                lp.height.to_i64 + el.mvertical
-              else
-                # Placed-but-unrendered (scroll-clipped) or deferred to a plane
-                # (stale `lpos`): the assigned height is the truth this frame —
-                # via `occupied_height`, since a deferred shrink-to-fit child's
-                # `aheight` reports the stretched remaining interior, which
-                # would advance the row cursor to the container bottom.
-                occupied_height(el).to_i64 + el.mvertical
-              end
+            eh = occupied_height(el).to_i64 + el.mvertical
             tallest = eh if eh > tallest
           end
           j += 1
@@ -332,37 +306,48 @@ module Crysterm
       # assigned `awidth` — but a shrink-to-fit (nil-width) child DRAWS at its
       # shrunk content width while its `awidth` resolves to the full remaining
       # interior, so for those the drawn rect is the truth (exact in steady
-      # state; one frame stale after a change, which beats a permanently
-      # stretched full-interior extent). Falls back to `awidth` when no drawn
-      # rect exists (frame 1, or scroll-clipped, where `lpos` is nil'd).
-      private def occupied_width(el : Widget) : Int32
-        if el.width_spec.nil? && (lp = rendered_geometry(el))
-          lp.width
+      # state; one frame stale for a deferred child after a change, which beats
+      # a permanently stretched full-interior extent).
+      protected def occupied_width(el : Widget) : Int32
+        return el.awidth unless el.width_spec.nil?
+        if lp = rendered_geometry(el)
+          lp.width + lp.hidden_left + lp.hidden_right
         else
-          el.awidth
+          natural_geometry(el).try(&.width) || el.awidth
         end
       end
 
       # :ditto: for the vertical axis (`aheight` / drawn height).
-      private def occupied_height(el : Widget) : Int32
-        if el.height_spec.nil? && (lp = rendered_geometry(el))
-          lp.height
+      protected def occupied_height(el : Widget) : Int32
+        return el.aheight unless el.height_spec.nil?
+        if lp = rendered_geometry(el)
+          lp.height + lp.hidden_top + lp.hidden_bottom
         else
-          el.aheight
+          natural_geometry(el).try(&.height) || el.aheight
         end
       end
 
+      # The rectangle `el` would draw were nothing to clip it, for a child with
+      # no drawn rect (scrolled out of view, or not composited yet).
+      private def natural_geometry(el : Widget) : RenderedGeometry?
+        el.coords rendered: true, noscroll: true, into: @natural_geometry
+      end
+
+      # Whether an arranged child takes any room, drawn or not.
+      protected def occupies_space?(el : Widget) : Bool
+        return true if rendered?(el) || deferred_this_frame?(el)
+        occupied_width(el) > 0 && occupied_height(el) > 0
+      end
+
       # Yields each child in `container.children[from...to]` that this engine
-      # arranged and rendered to a non-empty rectangle, with that rectangle;
-      # `layout_excluded?` chrome and unrendered children are skipped.
+      # arranged this frame and that takes room, in view or not;
+      # `layout_excluded?` chrome and skipped children are left out.
       # Block-yielding, so it allocates nothing per frame.
-      protected def each_rendered_in_range(container : Widget, from : Int32, to : Int32, &) : Nil
+      protected def each_placed_in_range(container : Widget, from : Int32, to : Int32, & : Widget ->) : Nil
         j = from
         while j < to
           el = container.children[j]
-          if arrangeable?(el) && (lp = rendered_geometry(el))
-            yield el, lp
-          end
+          yield el if arrangeable?(el) && !el.layout_suppressed? && occupies_space?(el)
           j += 1
         end
       end

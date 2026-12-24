@@ -33,7 +33,7 @@ module Crysterm
       protected def settled_top(container : Widget, el : Widget, el_left : Int32, top : Int32, interior : RenderedGeometry) : Int32
         key = {@last_row_index, @row_index}
         if key != @row_key
-          rebuild_prev_row container, interior
+          rebuild_prev_row container
           @row_key = key
         end
 
@@ -61,38 +61,19 @@ module Crysterm
       end
 
       # Snapshots the previous row (`[@last_row_index, @row_index)`) into
-      # `@prev_row` once: for each rendered child, its interior-local left edge
-      # and the bottom edge to glue successors beneath.
-      private def rebuild_prev_row(container : Widget, interior : RenderedGeometry) : Nil
-        xi = interior.xi
-        yi = interior.yi
+      # `@prev_row` once: for each placed child, its interior-local left edge
+      # and the bottom edge to glue successors beneath — from the assigned
+      # geometry, as `flow_place` chains, so scrolling doesn't move the pile.
+      private def rebuild_prev_row(container : Widget) : Nil
         @prev_row.clear
-        each_rendered_in_range(container, @last_row_index, @row_index) do |l, lp|
-          # A deferred (z-indexed) child's `lpos` still holds the PREVIOUS
-          # frame's rect until plane compositing, so its `lp.xi`/`lp.yl` are
-          # stale this frame. Take its edges from assigned geometry instead
-          # (the same fall-through `flow_place` uses); in
-          # steady state both give the same edges.
-          if deferred_this_frame?(l)
-            # `eff_*`: the deferred child was layout-placed this frame, so its
-            # effective edges are the layout assignments (Ints by construction).
-            left = l.eff_left.as(Int) + l.mleft
-            # The above child's assigned bottom edge (`top + mtop +
-            # occupied_height + mbottom` — `occupied_height`, not `aheight`, so a
-            # shrink-to-fit deferred child anchors at its drawn height rather
-            # than the stretched interior), which equals the painted edge in
-            # steady state. Widen to Int64 and clamp to the interior so
-            # a pathological extent can't overflow the checked Int32 sum.
-            bottom = (l.eff_top.as(Int).to_i64 + l.mtop + occupied_height(l) + l.mbottom + @sp_v).clamp(0_i64, interior.height.to_i64).to_i32
-          else
-            left = lp.xi - xi
-            # The drawn bottom edge (`lp.yl - yi`) glues `el` flush beneath it;
-            # add back its bottom margin so gravitation doesn't collapse to
-            # zero, matching the horizontal chain's additive convention
-            # (`flow_place`'s `last.mright`).
-            # `@sp_v` keeps the inter-row gap under gravitation too.
-            bottom = ((lp.yl - yi).to_i64 + l.mbottom + @sp_v).clamp(0_i64, interior.height.to_i64).to_i32
-          end
+        each_placed_in_range(container, @last_row_index, @row_index) do |l|
+          # `eff_*`: the child was layout-placed this frame, so its effective
+          # edges are the layout assignments (Ints by construction).
+          left = l.eff_left.as(Int) + l.mleft
+          # The outer bottom edge, plus the inter-row gap, which gravitation
+          # keeps too. Widened to Int64 and capped like the row cursor, so a
+          # pathological extent can't overflow the checked Int32 sum.
+          bottom = (l.eff_top.as(Int).to_i64 + l.mtop + occupied_height(l) + l.mbottom + @sp_v).clamp(0_i64, ROW_OFFSET_LIMIT).to_i32
           @prev_row << {left, bottom}
         end
       end

@@ -41,7 +41,7 @@ abstract class Crysterm::Layout
 
   class Flow
     def spec_held_widgets : Array(Crysterm::Widget)
-      [@prev_el, @last_rendered].compact
+      [@prev_el, @last_placed].compact
     end
   end
 
