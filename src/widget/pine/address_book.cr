@@ -65,7 +65,8 @@ module Crysterm
 
         # Formats one contact into a nickname / name / email row.
         def format_row(item : Contact, index : Int32) : String
-          "  #{item.nickname.ljust(10)}#{item.name.ljust(24)}#{item.email}"
+          fu = full_unicode?
+          "  #{Crysterm::Formatting.ljust(item.nickname, 10, fu)}#{Crysterm::Formatting.ljust(item.name, 24, fu)}#{item.email}"
         end
       end
     end

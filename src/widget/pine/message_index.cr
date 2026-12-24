@@ -96,9 +96,8 @@ module Crysterm
             s << "  "
             s << m.date.ljust(7)
             s << "  "
-            # Suite-neutral helper, not `Mutt.truncate` — Pine must not depend
-            # on the Mutt suite.
-            s << Crysterm::Formatting.truncate(m.from, 20).ljust(20)
+            from = str_width(m.from) > 20 ? "#{head_within(m.from, 19)}~" : m.from
+            s << Crysterm::Formatting.ljust(from, 20, full_unicode?)
             s << " ("
             # Stdlib thousands grouping, e.g. `1234 => "1,234"`.
             s << m.size.format.rjust(7)

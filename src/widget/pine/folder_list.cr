@@ -63,7 +63,7 @@ module Crysterm
                   when 1 then "1 Message"
                   else        "#{item.count} Messages"
                   end
-          "  #{item.name.ljust(28)}#{count}"
+          "  #{Crysterm::Formatting.ljust(item.name, 28, full_unicode?)}#{count}"
         end
       end
     end

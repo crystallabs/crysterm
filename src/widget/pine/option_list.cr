@@ -274,7 +274,10 @@ module Crysterm
         # mark, the name, the value display, and the description.
         def format_row(item : Option, index : Int32) : String
           mark = item.kind.toggle? ? (item.on? ? "[X]" : "[ ]") : "   "
-          "  #{mark} #{item.name.ljust(VALUE_COLUMN)}#{value_display(item, index).ljust(DESC_COLUMN)}#{item.description}"
+          fu = full_unicode?
+          name = Crysterm::Formatting.ljust(item.name, VALUE_COLUMN, fu)
+          value = Crysterm::Formatting.ljust(value_display(item, index), DESC_COLUMN, fu)
+          "  #{mark} #{name}#{value}#{item.description}"
         end
 
         # The value shown in the value column for *item*. While editing the

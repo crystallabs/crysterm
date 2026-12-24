@@ -111,7 +111,8 @@ module Crysterm
             s << ' '
             s << item.date.ljust(6)
             s << "  "
-            s << Crysterm::Formatting.truncate(item.from, 16).ljust(16)
+            from = str_width(item.from) > 16 ? "#{head_within(item.from, 15)}~" : item.from
+            s << Crysterm::Formatting.ljust(from, 16, full_unicode?)
             s << " ("
             s << Crysterm::Formatting.human_size(item.size).rjust(5)
             s << ") "

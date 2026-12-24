@@ -76,7 +76,7 @@ module Crysterm
         # Formats one option into a fixed-column row. The indent is small because
         # Alpine centers the menu as a block.
         def format_row(item : Option, index : Int32) : String
-          "    #{item.key.ljust(2)}    #{item.title.ljust(16)} -  #{item.description}"
+          "    #{item.key.ljust(2)}    #{Crysterm::Formatting.ljust(item.title, 16, full_unicode?)} -  #{item.description}"
         end
       end
     end

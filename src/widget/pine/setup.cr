@@ -83,7 +83,7 @@ module Crysterm
         # Formats one option into a `[X]`/`[ ]`-prefixed row.
         def format_row(item : Option, index : Int32) : String
           mark = item.enabled? ? "X" : " "
-          "  [#{mark}]  #{item.name.ljust(32)}#{item.description}"
+          "  [#{mark}]  #{Crysterm::Formatting.ljust(item.name, 32, full_unicode?)}#{item.description}"
         end
       end
     end
