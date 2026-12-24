@@ -886,6 +886,10 @@ module Crysterm
     @_drawn_light = false
     @_drawn_links : Bool? = nil
 
+    # The scene-wide settings the last frame was composited with: light, glyph
+    # tier, octants and window padding (nil: no frame yet).
+    @_painted_scene : {Light, Glyphs::Tier, Bool, Int32, Int32, Int32, Int32}? = nil
+
     private def _render_frame
       t1 = Time.instant
 
@@ -900,6 +904,16 @@ module Crysterm
       # force a full re-composite. Must run BEFORE `apply_stylesheet_if_dirty`,
       # which clears the dirty flag.
       if @optimization.damage_tracking? && css_dirty?
+        damage_force_full
+      end
+
+      # So does a change of a scene-wide setting widgets paint by: it marks no
+      # widget dirty, whichever way it was made (a window setter, the shared
+      # device's own, an in-place write to the padding).
+      pad = @padding
+      scene = {@light, glyph_tier, glyph_octants?, pad.left, pad.top, pad.right, pad.bottom}
+      if @_painted_scene != scene
+        @_painted_scene = scene
         damage_force_full
       end
 

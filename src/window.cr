@@ -254,10 +254,14 @@ module Crysterm
 
     def glyph_tier=(value : Glyphs::Tier)
       @screen.glyph_tier = value
+      update if @renders > 0
+      value
     end
 
     def glyph_octants=(value : Bool)
       @screen.glyph_octants = value
+      update if @renders > 0
+      value
     end
 
     def input=(value : IO)
@@ -1162,7 +1166,14 @@ module Crysterm
     # For compatibility with widgets; as a side-effect, screens can have
     # padding. A widget at position (0,0) is positioned after padding.
     # (`Padding.default` is empty; `Padding.new` would default to 1 cell.)
-    property padding = Padding.default
+    getter padding = Padding.default
+
+    # :ditto:
+    def padding=(value : Padding) : Padding
+      @padding = value
+      update if @renders > 0
+      value
+    end
 
     # Space taken by decorations on the left, subtracted from widget total width
     def ileft
