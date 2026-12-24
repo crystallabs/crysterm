@@ -112,4 +112,18 @@ describe "BUGS18 B18-95/B18-98 shared window chord dispatch" do
     bold_fired.should eq 0
     save_fired.should eq 1 # the breaking stroke fires as a fresh first stroke
   end
+
+  it "keeps the prefix over the press of a lone modifier" do
+    # Ctrl+K, Ctrl+B with Ctrl let go in between, as a terminal reporting all
+    # keys (`enable_keyboard_protocol(level: :events)`) sends it.
+    win = headless_screen(80, 24)
+    fired = 0
+    bold = Crysterm::Action.new "Bold", shortcuts: [[Tput::Key::CtrlK, Tput::Key::CtrlB]]
+    bold.on(Crysterm::Event::Triggered) { fired += 1 }
+    bold.install_shortcut win
+
+    input = IO::Memory.new "\e[57442;5u\e[107;5u\e[57442;5:3u\e[57442;5u\e[98;5u"
+    Tput.new(input: input, output: IO::Memory.new, probe: false).listen { |e| win.handle_input e }
+    fired.should eq 1
+  end
 end

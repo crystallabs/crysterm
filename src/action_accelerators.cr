@@ -166,6 +166,9 @@ module Crysterm
     # doesn't also reach the focused widget.
     protected def self.dispatch_shortcut(window : ::Crysterm::Window, e : ::Crysterm::Event::KeyPress) : Nil
       map = @@accelerators[window]? || return
+      # A modifier pressed on its own, reported by an enhanced keyboard
+      # protocol, is the start of the chord's next stroke, not a stroke.
+      return if e.modifier_key
       if e.accepted?
         map.pending.clear
         return
