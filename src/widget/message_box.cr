@@ -298,13 +298,14 @@ module Crysterm
           case e.key
           when Tput::Key::Left
             next if buttons.empty? # nothing to move between (and `% 0` would crash)
-            cur = (cur - 1) % buttons.size
+            # From the focused choice: Tab or a click may have moved it.
+            cur = ((buttons.index(&.focused?) || cur) - 1) % buttons.size
             buttons[cur].focus
             e.accept
             update!
           when Tput::Key::Right
             next if buttons.empty?
-            cur = (cur + 1) % buttons.size
+            cur = ((buttons.index(&.focused?) || cur) + 1) % buttons.size
             buttons[cur].focus
             e.accept
             update!
