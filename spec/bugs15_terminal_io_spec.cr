@@ -97,6 +97,29 @@ describe "BUGS15 82: Widget::Terminal re-encodes enhanced key sequences for the 
     s.try &.destroy
   end
 
+  it "sends the cursor keys in the form the child's cursor-key mode (DECCKM) calls for" do
+    got = [] of String
+    s, term = tio_terminal got
+    up = -> { term.emit enhanced_press("\e[A", Tput::KeyEvent.new(1, 'A')) }
+    home = -> { term.emit Crysterm::Event::KeyPress.new('\e', Tput::Key::Home, "\eOH".chars) }
+    up.call
+    home.call
+    got.should eq ["\e[A", "\e[H"]
+    got.clear
+    # terminfo `smkx` of xterm: an ncurses child then knows only `kcuu1=\EOA`.
+    term.write "\e[?1h\e="
+    up.call
+    home.call
+    term.emit enhanced_press("\e[1;5A", Tput::KeyEvent.new(1, 'A', Tput::Modifiers::Ctrl))
+    got.should eq ["\eOA", "\eOH", "\e[1;5A"]
+    got.clear
+    term.write "\e[?1l"
+    up.call
+    got.should eq ["\e[A"]
+  ensure
+    s.try &.destroy
+  end
+
   it "keeps enhanced Shift-PageUp/PageDown as scrollback keys, not forwarded input" do
     got = [] of String
     s, term = tio_terminal got

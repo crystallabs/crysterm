@@ -596,6 +596,7 @@ module Crysterm
       @mouse_tracking = 0
       @mouse_encoding = MouseEncoding::Normal
       @origin_mode = false
+      @application_cursor_keys = false
       @bracketed_paste = false
       @focus_reporting = false
       # Drop the in-flight CSI so a partial sequence straddling the RIS can't be

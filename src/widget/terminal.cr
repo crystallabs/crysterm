@@ -303,6 +303,7 @@ module Crysterm
           when "\e[5;2~" then scroll(-page); e.accept; update!; return
           when "\e[6;2~" then scroll(page); e.accept; update!; return
           end
+          data = cursor_key_bytes data, em.application_cursor_keys?
           # Any real keystroke snaps the view back to the live bottom (xterm UX).
           em.reset_scroll if em.ydisp != em.ybase
         end
@@ -311,6 +312,19 @@ module Crysterm
 
         e.accept
         update!
+      end
+
+      # The bytes of an unmodified cursor key, Home or End in the form the
+      # child's cursor-key mode (DECCKM) calls for: `ESC O x` when *application*,
+      # else `ESC [ x`. Which of the two the host sent follows the host's own
+      # mode and keyboard protocol, not the child's. Other input is returned
+      # as is.
+      private def cursor_key_bytes(data : String, application : Bool) : String
+        return data unless data.bytesize == 3
+        intro = data.byte_at(1).unsafe_chr
+        final = data.byte_at(2).unsafe_chr
+        return data unless data.starts_with?('\e') && intro.in?('[', 'O') && final.in?('A', 'B', 'C', 'D', 'H', 'F')
+        application ? "\eO#{final}" : "\e[#{final}"
       end
 
       # Forwards pasted text (routed here by the window while focused) to the

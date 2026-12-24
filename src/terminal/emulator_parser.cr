@@ -604,6 +604,7 @@ module Crysterm
       each_csi_param do |mode|
         next if set_mouse_mode(mode, on)
         case mode
+        when 1        then @application_cursor_keys = on
         when 25       then @cursor_hidden = !on # DECTCEM
         when 47, 1047 then on ? enter_alt(false) : leave_alt(false)
         when 1048     then on ? save_cursor : restore_cursor # save/restore cursor (as DECSC/DECRC), no buffer switch
@@ -619,7 +620,7 @@ module Crysterm
           @autowrap = on
           @wrap_pending = false unless on
         else
-          # 1 (DECCKM), 12 (cursor blink), 1000-series already handled … ignored.
+          # 12 (cursor blink), 1000-series already handled … ignored.
         end
       end
     end

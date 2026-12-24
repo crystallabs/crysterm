@@ -207,6 +207,12 @@ module Crysterm
     # relative to the scroll region's top and the cursor cannot leave it.
     @origin_mode = false
 
+    # Whether the child set application cursor keys (DECCKM, DECSET ?1; terminfo
+    # `smkx`): it then expects the unmodified cursor keys, Home and End as SS3
+    # (`ESC O A`) instead of CSI (`ESC [ A`). Tracked here, applied by the
+    # widget, which sends the keys.
+    getter? application_cursor_keys : Bool = false
+
     # Bracketed-paste (?2004) and focus-reporting (?1004) modes. The emulator
     # only tracks them; the widget acts on them (wrapping pasted input / emitting
     # focus reports).
