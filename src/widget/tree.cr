@@ -37,7 +37,16 @@ module Crysterm
       # to its `#parent` node and owning `#tree` (so structural edits can refresh
       # the view).
       class Node
-        property text : String
+        getter text : String
+
+        # Changes the text, refreshing the node's row when it is showing one (Qt's
+        # `QTreeWidgetItem#setText`).
+        def text=(value : String) : String
+          return value if value == @text
+          @text = value
+          @tree.try &.node_text_changed(self)
+          value
+        end
 
         # Arbitrary user-associated string (Qt's item data role); not displayed.
         property data : String?
@@ -419,6 +428,13 @@ module Crysterm
       private def row_text(node : Node, depth : Int32) : String
         marker = node.leaf? ? leaf_char : (node.expanded? ? expanded_char : collapsed_char)
         "#{indent_str(depth)}#{marker} #{node.text}"
+      end
+
+      # Re-renders the row of *node*, if it is on one, after a text change.
+      protected def node_text_changed(node : Node) : Nil
+        if i = @node_row[node]?
+          set_item i, row_text(node, node.depth)
+        end
       end
 
       # Expands *node* (a no-op for a leaf or an already-expanded node), refreshes

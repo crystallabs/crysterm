@@ -57,6 +57,27 @@ describe "Tree selection across a rebuild" do
     s.try &.destroy
   end
 
+  it "shows a node's new text" do
+    s = headless_screen(40, 12)
+    tree, dirs = tree_of_dirs s, 2
+    tree.expand dirs[0]
+    s.repaint
+
+    dirs[0].text = "src"
+    dirs[0].children[0].text = "main"
+    s.repaint
+    row_text(s, 0).should end_with " src"
+    row_text(s, 1).should end_with " main"
+    tree.current_text.should end_with " src"
+
+    dirs[1].children[0].text = "hidden"
+    tree.expand dirs[1]
+    s.repaint
+    row_text(s, 3).should end_with " hidden"
+  ensure
+    s.try &.destroy
+  end
+
   it "drops the mark of a node a collapse hides" do
     s = headless_screen(40, 12)
     tree, dirs = tree_of_dirs s, 2,
