@@ -345,11 +345,17 @@ module Crysterm
         io << "<code"
         write_language_class(io, head.block_format)
         io << '>'
+      elsif last > first && head.fragments.empty?
+        # A parser drops a line break right after the `<pre>` tag.
+        io << '\n'
       end
       (first..last).each do |k|
         io << '\n' if k > first
         blocks[k].fragments.each { |f| write_fragment(io, f, whole) }
       end
+      # The importer takes a last line break as the end of the last line, so
+      # an empty last line needs its own.
+      io << '\n' if last > first && blocks[last].fragments.empty?
       io << "</code>" if whole
       io << "</pre>"
     end
@@ -769,7 +775,9 @@ module Crysterm
           bf, _ = block_format_from(node)
           bf = bf.merge(TextBlockFormat.new(code_language: code_language_of(node)))
           fmt = TextCharFormat.new(code: true)
-          lines = plain_text_of(node).lchop('\n').chomp.split('\n')
+          # The parser has dropped a line break right after the tag; one
+          # further in, after a `<code>`, is an empty first line.
+          lines = plain_text_of(node).chomp.split('\n')
           # The element's margins are the block's: above its first line and
           # below its last, none between its lines.
           last = lines.size - 1
